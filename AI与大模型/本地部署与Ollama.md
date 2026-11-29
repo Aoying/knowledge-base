@@ -2,7 +2,7 @@
 知识点: 本地部署与Ollama
 层级: 基础
 适用版本: Ollama（Windows / OpenAI 兼容 API）
-更新日期: 2026-11-16
+更新日期: 2026-11-29
 关联:
   - Agent
   - Tool-Calling
@@ -92,6 +92,94 @@ flowchart TD
     C --> D
 ```
 
+### KV Cache 的账：每 token 多少字节，上下文开多大
+
+结论先行：KV Cache 是按 token 线性收费的，单价只取决于模型结构（层数、KV 头数、头维度、精度），与权重用的什么量化档位无关。先算单价，再乘上下文，就是第二笔账的准确数字。
+
+#### 公式
+
+```
+每 token KV 字节数 = 2（K + V）× 层数 × KV 头数 × 头维度 × 每元素字节数
+KV 总占用 = 每 token 字节数 × 上下文 token 数
+```
+
+每元素字节数：bf16 / fp16 = 2 字节，fp8 = 1 字节。单位换算用 GiB（1 GiB = 1024³ 字节），别和 GB 混用。
+
+**最容易算错的一点**：GQA（Grouped-Query Attention）下 KV 头数远小于 Q 头数。公式里的头数是 **KV 头数**（`num_key_value_heads`），不是 Q 头数（`num_attention_heads`），更不是隐藏维度。拿隐藏维度直接算会高估几倍——Qwen3-8B 错算会得到 576 KiB/token，是正确值 144 KiB/token 的 4 倍。
+
+#### 手算两例（结构参数已核实）
+
+| 模型 | 层数 | 隐藏维 | Q 头数 | KV 头数 | 头维度 | 每 token KV（bf16） |
+| --- | --- | --- | --- | --- | --- | --- |
+| Qwen3-8B | 36 | 4096 | 32 | 8 | 128 | 2×36×8×128×2 = **147,456 字节 = 144 KiB** |
+| Qwen3-14B | 40 | 5120 | 40 | 8 | 128 | 2×40×8×128×2 = **163,840 字节 = 160 KiB** |
+
+核实来源：Qwen 官方 HuggingFace 仓库 `config.json`，2026-11-29 核验：
+
+- Qwen3-8B：https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json
+- Qwen3-14B：https://huggingface.co/Qwen/Qwen3-14B/raw/main/config.json
+
+两个模型 KV 头数都是 8，Q 头数分别是 32 和 40——这就是 GQA 省显存的来源：KV 只存 8 个头的份。
+
+#### 上下文开多大：对照 12GB 独显的账
+
+下表按默认 bf16/fp16 精度算（Ollama 默认 KV 精度为 f16，见下文边界条件）：
+
+| 上下文 | Qwen3-8B KV | Qwen3-14B KV | 12GB 独显上什么概念 |
+| --- | --- | --- | --- |
+| 8K（8192） | 1.13 GiB | 1.25 GiB | 便宜，但章节上下文偏短 |
+| 32K（32768） | 4.50 GiB | 5.00 GiB | 能接受的上限档位，见下文 |
+| 128K（131072） | 18.00 GiB | 20.00 GiB | **KV 一项就超过整张 12GB 卡，没得谈** |
+
+三点解读：
+
+1. **128K 不用算第二遍**：只看 KV 一项就超卡。标称支持 128K 是架构能力，不是本机能力。
+2. **32K 是本机常驻的起点档位**：单看 KV 这一项，约 4.5–5 GiB，还没把卡吃满；再往上翻倍到 64K/128K，KV 先吃掉权重的位置。往下开 8K，KV 只省约 3.5 GiB，却把章节上下文砍到不够用。注意这只是 KV 这一笔账，总账还要加权重，见下一点；lfm2.5:24b 自身的层数/KV 头数未在本小节核实，其每 token 单价标「待验证」，32K 这个档位结论用的是上表同量级模型的通用量级，不是拿它的精确单价算出来的。
+3. **32K 也不是白拿的**：以 Qwen3-14B Q4 为例，权重约 8–9GB，加上 32K KV 的 5.0 GiB，总账约 13–14GB，已超过 12GB 独显——这时 Ollama 会把一部分层 offload 到内存，能跑但变慢。想全量进显存，要么降上下文到 8K/16K，要么把 KV 量化到 q8_0（减半，见边界条件），要么接受部分 offload。
+
+#### 三条边界条件
+
+1. **并行请求按份数乘 KV**。Ollama 的 `OLLAMA_NUM_PARALLEL`（或请求里的并行槽位）会给每个并发序列各留一份 KV。上表是一份的价格，并发 4 路就乘 4：32K 上下文 × 4 路 ≈ 128K 上下文的 KV 账。单用户本机先设 `OLLAMA_NUM_PARALLEL=1`，并发需求另外再算。Ollama 各版本的并行默认值会变，以本机 `ollama -v` 与服务端日志为准。
+2. **权重 offload 到内存后，KV 也可能跟去内存**。KV 跟着层走：某一层被 offload 到内存，它的 KV 大概率也在内存里。账还是同一笔账，只是位置从显存换成内存——容量够了，速度另算。判断依据仍是 `ollama ps` 的处理器分布，别只看总量。
+3. **KV 量化能减半，但本机未验证**。Ollama 有环境变量 `OLLAMA_KV_CACHE_TYPE`（如 `q8_0` 约 1 字节/元素、KV 减半，`q4_0` 约 0.5 字节/元素、KV 减到约四分之一），据第三方实测文章需配合 Flash Attention（`OLLAMA_FLASH_ATTENTION=1`）才生效。来源：https://dev.to/shuraj_shampang_823cf28f2/why-your-195gb-llm-crawls-on-24gb-vram-the-kv-cache-fix-1k19 与 https://thebackroomtech.com/ollama-model-quantization-vram-sizing/（2026-11-29 查到，均为第三方文章，非 Ollama 官方文档）。**本机是否生效、质量影响多大，标「待验证」**——上表仍按默认 f16 算，q8_0 下的数字（32K 时 Qwen3-8B 2.25 GiB、Qwen3-14B 2.50 GiB）只是公式换算，不是实测。
+
+#### 复算口径
+
+```python
+def kv_bytes_per_token(layers, kv_heads, head_dim, bytes_per_elem=2):
+    """每 token KV 字节数 = 2(K+V) x 层数 x KV 头数 x 头维度 x 每元素字节数。
+    bytes_per_elem: bf16/fp16=2, fp8=1。注意 kv_heads 是 KV 头数，不是 Q 头数。"""
+    return 2 * layers * kv_heads * head_dim * bytes_per_elem
+
+
+def kv_gib(per_token, ctx):
+    return per_token * ctx / (1024 ** 3)
+
+
+models = {
+    "Qwen3-8B": dict(layers=36, kv_heads=8, head_dim=128),
+    "Qwen3-14B": dict(layers=40, kv_heads=8, head_dim=128),
+}
+for name, m in models.items():
+    bpt = kv_bytes_per_token(**m)
+    print(f"{name}: {bpt} 字节/token = {bpt / 1024:.0f} KiB/token (bf16/f16)")
+    for ctx in (8192, 32768, 131072):
+        print(f"  ctx {ctx:>6}: {kv_gib(bpt, ctx):.3f} GiB")
+```
+
+实际运行输出（2026-11-29 本机 python3 实测，与上表一致）：
+
+```
+Qwen3-8B: 147456 字节/token = 144 KiB/token (bf16/f16)
+  ctx   8192: 1.125 GiB
+  ctx  32768: 4.500 GiB
+  ctx 131072: 18.000 GiB
+Qwen3-14B: 163840 字节/token = 160 KiB/token (bf16/f16)
+  ctx   8192: 1.250 GiB
+  ctx  32768: 5.000 GiB
+  ctx 131072: 20.000 GiB
+```
+
 ### OpenAI 兼容 API 的接入约定
 
 代码侧统一走 `/v1` 兼容口，只换 base_url 与 model 名，业务代码不感知本地/云端差异。注意两个坑：
@@ -129,17 +217,22 @@ flowchart TD
 
 【小技巧】想确认 Ollama 服务活着，不用跑一次完整对话：`curl http://127.0.0.1:11434/api/tags` 返回已下载的模型列表就说明服务正常，返回不了先查服务有没有启动、端口有没有被占。写代码前先用这条命令探一下，比在代码里调一次 chat 再看报错要快得多，也更容易分清是“服务没起”还是“模型名写错”。
 
+
+【小技巧】新模型到手先别急着开大上下文：去 HuggingFace 读它的 `config.json`，取 `num_hidden_layers`、`num_key_value_heads`、`head_dim` 三个数套上面公式，10 秒就算出每 token 单价。再乘以你想要的 `num_ctx`，就是 KV 这笔账。比先跑起来再看 `ollama ps` 猜要快，也比抄别人的显存数字可靠——别人的卡和你的卡不是同一张。
+
 ## 面试与自测
 
 1. 14B 模型用 Q4 量化时，权重文件大约多大？换算公式是什么？
 2. 模型能加载但生成奇慢，第一步应该查什么？接下来怎么处理？
 3. 为什么不要直接按模型标称的最大上下文开 `num_ctx`？正确的做法是什么？
+4. Qwen3-8B 每个 token 的 KV Cache 占多少字节（bf16）？上下文从 32K 开到 128K，KV 占用怎么变？
 
 ### 参考答案
 
 1. 约 8–9GB。公式：权重文件体积 ≈ 参数量(B) × 比特数 / 8，14 × 4 / 8 ≈ 7GB，再加少量结构性开销；同理 14B Q5 约 10–11GB。注意这只是权重这一笔账，KV Cache 和运行时开销另算。
 2. 先看 `ollama ps` 的处理器分布，确认是不是大部分层被 offload 到内存/CPU——能跑不等于跑得动，走内存的层会显著拖慢生成。确认后降量化档位或减小上下文；两个模型来回切换反复加载时，常用模型可调大 keep-alive。
 3. 标称值是架构支持，不是你的硬件装得下：KV Cache 随上下文增长，且与层数、隐藏维度成正比。正确做法是先按短上下文（如 4K）跑通，再逐步加大 `num_ctx` 观察显存增量，用增量反推每 1K token 的 KV 占用；显存预算按独显容量减约 2GB 余量来算。
+4. 144 KiB/token。公式：2（K+V）× 36 层 × 8 个 KV 头 × 128 头维度 × 2 字节 = 147,456 字节。关键是用 KV 头数 8，不是 Q 头数 32——GQA 下 KV 头数小于 Q 头数，拿隐藏维 4096 算会错成 576 KiB/token。KV 随上下文线性增长：32K 时 4.5 GiB，128K 时 18 GiB，直接超过 12GB 独显，所以本机 128K 不用考虑，32K 是常驻的起点档位。
 
 ## 6. 关联知识
 
