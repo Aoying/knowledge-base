@@ -2,7 +2,7 @@
 知识点: Skills 索引
 层级: 基础
 适用版本: 通用
-更新日期: 2026-11-29
+更新日期: 2026-11-30
 关联:
   - AI知识点地图
   - RAG-Skills
@@ -21,9 +21,9 @@
 
 ## 分类索引
 
-- [RAG 相关](AI与大模型/RAG-Skills.md)：rag-skills、agentic-rag、rag-eval-workflow、Shubhamsaboo/awesome-llm-apps（100+ Agent Skills 与 RAG 应用合集）、Graphify-Labs/graphify（代码库/文档 → 知识图谱：本地 AST 解析、无向量库的 GraphRAG 路线）、NVIDIA/skills（RAG 评测/蓝图三件套：rag-blueprint/rag-eval/rag-perf，RAGAS 质量评测）
+- [RAG 相关](AI与大模型/RAG-Skills.md)：rag-skills、agentic-rag、rag-eval-workflow、Shubhamsaboo/awesome-llm-apps（100+ Agent Skills 与 RAG 应用合集）、Graphify-Labs/graphify（代码库/文档 → 知识图谱：本地 AST 解析、无向量库的 GraphRAG 路线）、NVIDIA/skills（RAG 评测/蓝图三件套：rag-blueprint/rag-eval/rag-perf，RAGAS 质量评测）、sybil-solutions/inference-optimisation-skill（本地 LLM 推理服务调优：解码/推测解码/预填充/KV/TTFT 爬坡，vLLM/SGLang/llama.cpp 通用）
 - [Agent 开发](AI与大模型/Agent-开发-Skills.md)：langgraph-agent-stack、awesome-agent-skills、awesome-agent-factories、addyosmani/agent-skills、langchain-ai/langchain-skills（LangChain/LangGraph/Deep Agents 官方技能）、muratcankoylan/Agent-Skills-for-Context-Engineering（上下文工程/多 Agent/记忆系统）、cloudflare/security-audit-skill（多阶段安全审计 skill，独立核验的机器可读审计结论）、google/skills（Google 官方 192 个 Agent Skills：Gemini API/Agent Platform/Genkit）、github/github-mcp-server（GitHub 官方 MCP Server：约 80 个工具，远程端点零本地进程）、mattpocock/skills（给真正工程师的工程 Skills：spec/TDD/评审/排障，39 个）、wshobson/agents（多工具通用插件/Agent/Skill 大库，185 个 SKILL.md）、VoltAgent/awesome-agent-skills（1000+ Agent Skills 索引）、github/awesome-copilot（GitHub 官方 Copilot 指令/Agent/Skill 库，475 个 SKILL.md）、hesreallyhim/awesome-claude-code（Claude Code 生态资源总目录）、JuliusBrussee/caveman（省 token 的穴居人式 Skills，28 个 SKILL.md）、tt-a1i/archify（交互式架构图 Agent Skill，5 个 SKILL.md）、anthropics/skills（Anthropic 官方 Agent Skills，20 个 SKILL.md）、modelcontextprotocol/servers（MCP 官方参考 Server，7 个）、vercel-labs/skills（Agent Skills 安装工具 npx skills，5 个 SKILL.md）、sickn33/agentic-awesome-skills（2,926+ 可复用 Agent Skills 目录）、DietrichGebert/ponytail（极简代码 Skill，YAGNI 口径）、nextlevelbuilder/ui-ux-pro-max-skill（UI/UX 设计 Skill）、K-Dense-AI/scientific-agent-skills（科研 Agent Skills 库，177 个 SKILL.md）、agentskills/agentskills（Agent Skills 官方规范仓库）、davila7/claude-code-templates（Claude Code 组件目录，926 个 SKILL.md）、garrytan/gstack（Garry Tan 的 Claude Code 虚拟工程团队，77 个 SKILL.md）、SuperClaude-Org/SuperClaude_Framework（SuperClaude 配置框架，30 个斜杠命令 + 9 个 SKILL.md）、openai/skills（OpenAI 官方 Codex Skills 目录，44 个 SKILL.md）、gamedev-skills/awesome-gamedev-agent-skills（游戏开发 Agent Skills，78 个 SKILL.md，含 16 个 Godot 专项）、anthropics/claude-plugins-official（Anthropic 官方 Claude Code 插件目录，40 个 SKILL.md）、supabase/agent-skills（Supabase 官方 Agent Skills：Supabase 开发 + Postgres 最佳实践）、huggingface/skills（Hugging Face 官方 Agent Skills：HF 生态 26 个 SKILL.md，含本地 GGUF 模型与 TRL 微调）、plugin87/ux-ui-agent-skills（设计系统 + WCAG 无障碍审计 Skills：DTCG 设计令牌与 Figma 同步）
-- [开发工作流](AI与大模型/开发工作流-Skills.md)：cyberfly agent-skills（git/checkpoint/session）、obra/superpowers（TDD 开发方法论）、vercel-labs/agent-skills（React 最佳实践/设计规范）、Leonxlnx/taste-skill（前端设计品味/审美）、blader/humanizer（去 AI 味的文本润色 skill：识别并改掉 AI 写作痕迹）
+- [开发工作流](AI与大模型/开发工作流-Skills.md)：cyberfly agent-skills（git/checkpoint/session）、obra/superpowers（TDD 开发方法论）、vercel-labs/agent-skills（React 最佳实践/设计规范）、Leonxlnx/taste-skill（前端设计品味/审美）、blader/humanizer（去 AI 味的文本润色 skill：识别并改掉 AI 写作痕迹）、DeadInternetStudios/100x-engineer-skill（形式化验证开发工作流：分块验证 + 第二模型评审 + 证据报告，13 个 skills，beta）
 - [知识管理](https://github.com/undefined-ui/second-brain-os)：second-brain-os（AI 自维护第二大脑）、awesome 索引见 [ComposioHQ/awesome-claude-skills](https://github.com/ComposioHQ/awesome-claude-skills)、[kepano/obsidian-skills](https://github.com/kepano/obsidian-skills)（Obsidian 官方背景的 Agent skills）、[janestreet/agent_skills](https://github.com/janestreet/agent_skills)（苏格拉底式家教 skill：诊断定级 + 间隔复习）
 
 ## 已收录
@@ -497,3 +497,25 @@
 - **安装方法**：按 skill 目录取用对应 SKILL.md（Claude Code、Codex 等支持 SKILL.md 的助手直接放入 skills 目录）；或用仓库自带的 nvidia-skill-finder 检索。只收集不安装。
 - **依赖**：各 skill 自带前提：rag-eval 需 Python 3.11+、uv、已部署的 RAG/ingestor 服务与 NVIDIA_API_KEY（RAGAS Judge 用）；CUDA 类需本机 NVIDIA GPU 与工具链；多数 skill 需跑在对应 NVIDIA 产品环境里。
 - **安全注意**：只收集不安装。已通读 `skills/rag-eval/SKILL.md` 全文（2026-11-23 核验，130 行）：本地跑 `evaluate_rag.py` 做评测，无恶意代码、无敏感信息读取、无危险命令、无网络上传（除向你自己部署的 RAG/ingestor 端点发请求外）；SKILL.md 自带凭证卫生一节（NVIDIA_API_KEY 放 gitignored 的 env 文件、不进 shell history）。使用时注意两点：① rag-eval 的 Judge 默认走 NVIDIA 远程模型（mistralai/mixtral-8x22b-instruct-v0.1），会把评测数据发给 NVIDIA API，ao 的零成本/本地口径取用时要换成本地 Judge 或只取方法论；② 其余 300+ 个 skill 未逐一通读，取用某个具体 skill 前先读它的 SKILL.md 再动手（与既往口径一致：只收集不安装）。
+
+### 52. inference-optimisation-skill（sybil-solutions/inference-optimisation-skill）本地 LLM 推理服务调优：解码/推测解码/预填充/KV/TTFT 爬坡
+
+- **功能**：单个主 skill（`skills/inference-optimisation/SKILL.md`，167 行）+ 5 个参考文档（ceilings/methodology/levers/gotchas/publishing）+ 4 个脚本（`bench.py`/`ceiling.py`/`mem.sh`/`queue.sh`）：先算理论上限、再单变量爬坡调优本地模型服务的速度。覆盖单用户与并发解码 tok/s、推测解码（内置 MTP/EAGLE/草稿模型/n-gram）、预填充 tok/s、KV 缓存容量、启动时间与 TTFT；方法论硬规则：一次只改一个变量、每组候选前后都跑对照（中位数、≥6 样本）、单次 GPU 任务串行（`queue.sh` 锁）、内存上限看门狗（`mem.sh`）、稳定性门槛（长上下文 needle 找回、并发 soak、贪心输出等价校验）， plateau 判定为连续 3 个杠杆落在噪声内；发布前 pin 权重/引擎/内核版本并在干净构建上复跑验收。
+- **适用场景**：ao 的本地 Ollama/llama.cpp 路线直接对口——lfm2.5:24b 常驻 12GB 显存 + 48GB 内存的调优（量化档位、KV 上限、上下文长度、offload 策略）正好缺一套“先算上限、再单变量 A/B”的方法；与库内《推理框架对比》第 6 节推测解码定量（接受率/期望步长/加速比）与《本地部署与Ollama》KV Cache 定量互补：那两篇是算式与结论，这项是可执行的爬坡流程与测量脚手架。注意：它面向 vLLM/SGLang/llama.cpp/ExLlama/MLX/TensorRT-LLM 等服务形态，Ollama 取用时以方法论与上限公式为主，`bench.py` 默认打 `http://127.0.0.1:8000` 的 OpenAI 兼容端点、需按实际服务地址改配置。
+- **来源**：https://github.com/sybil-solutions/inference-optimisation-skill（公开仓库）
+- **热度/更新**：2,990 stars、274 forks（2026-11-30 GitHub API 核验），MIT，2026-11-16 创建，最近推送 2026-11-28，未归档。
+- **许可证**：MIT。
+- **安装方法**：按 skill 目录取用对应 SKILL.md 与脚本（Claude Code、Codex 等支持 SKILL.md 的助手直接放入 skills 目录）。只收集不安装。
+- **依赖**：Python 3（`bench.py`/`ceiling.py`）+ 本地已部署的模型服务（vLLM/SGLang/llama.cpp 等）；`mem.sh` 需 docker（容器化服务）与 nvidia-smi（离散显卡）或 DRM fdinfo（核显/统一内存）。
+- **安全注意**：只收集不安装。已通读 `skills/inference-optimisation/SKILL.md` 全文（2026-11-30 核验，167 行）：纯方法论文本，无恶意代码、无敏感信息读取、无网络上传、无危险命令；自带凭证卫生条款（凭证不打印、不进已发布内容）。`bench.py`（263 行）只向本地服务地址（默认 `http://127.0.0.1:8000`）发请求，`subprocess` 仅跑用户配置的启动/停止/探测命令；`mem.sh`/`queue.sh` 均为本机操作，无外联。使用时注意两点：① `bench.py` 的启动/停止命令来自你自己的配置文件，别直接套用他人配置里的命令；② `mem.sh` 注释提到读他人 fdinfo 需 root/免密 sudo，ao 本机自用时只测自己的容器、不动他人进程。
+
+### 53. 100x-engineer-skill（DeadInternetStudios/100x-engineer-skill）形式化验证开发工作流：分块验证 + 第二模型评审 + 证据报告
+
+- **功能**：13 个 skills（`/100x` 主流程 + mockup/overnight/wrapup/solo/judge/grind/status/continue/report/adhd/setup/bakeoff）：把一次开发拆成小块，每块写清六条性质（状态/转移/前置/后置/不变量/活性），用小模型穷举验证每块与块间接口，再由第二模型多轮评审代码与截图；`verify/ledger.tsv` 随仓库走（每行带代码哈希，代码一变即 stale）、`100x finish` 拒写无证据的总结；另有 `100x` CLI 工具（计时、截图、跑评审、写报告，截图走 Playwright）。配套文档含 install/verification/pipeline/plans-and-setup/settings/cli/design 与 SECURITY.md。
+- **适用场景**：ao 的开发工作流方向——小说引擎与知识库这类“改动要可验证、结论要可复算”的工程，正好缺一套“小块穷举验证 + 第二模型评审 + 证据先行”的流程；与已收录的 obra/superpowers（TDD 方法论）与 mattpocock/skills（spec/TDD/评审）互补：那两项讲测试与评审习惯，这项把验证做成带账本（ledger）与验收关卡（`100x finish`）的闭环。注意：它面向 Claude Code/Cursor/Codex/Pi + Node.js 22+，且一次正常运行“要花数小时与大量 token”（README 原话），只适合值得投入的大任务、不适合一行小修；`100x-solo` 模式无第二模型评审，报告会明说无人复核。
+- **来源**：https://github.com/DeadInternetStudios/100x-engineer-skill（公开仓库）
+- **热度/更新**：2,640 stars、约 500 forks（2026-11-30 GitHub API 核验），MIT，2026-11-23 创建，最近推送 2026-11-30，未归档；release 0.1.3，状态 beta。
+- **许可证**：MIT。
+- **安装方法**：按仓库 `docs/install.md` 的 pinned release 流程（下载后校验 SHA-256 再安装）+ `100x install` 链接 skills；或 `npx skills add DeadInternetStudios/100x-engineer-skill --skill '*' -g`。只收集不安装。
+- **依赖**：Claude Code/Cursor/Codex/Pi 之一 + Node.js 22+；截图需 Playwright（`100x browsers` 安装）。
+- **安全注意**：只收集不安装。已通读主 skill `skills/100x/SKILL.md` 全文（2026-11-30 核验，147 行）：纯工作流指令，无恶意代码、无敏感信息读取、无网络上传、无危险命令、无凭证索取；全文唯一外链是其自身仓库地址。安装方式本身带 SHA-256 校验（README 明确不在正文贴安装命令、防止无校验执行）。使用时注意三点：① 仓库仅 8 天历史、作者“前 Cursor 工程师”身份与“每月 1000+ PR、回滚率 <2%”等宣传数据无法核实，按 beta 新项目对待，先在小项目试、再决定是否进主力流程；② 其余 12 个 skill 与 CLI 工具未逐一通读，取用某个具体 skill 前先读它的 SKILL.md 再动手；③ 13 个 skills 在 `skills/` 与 `plugins/100x/skills/` 两处重复存放，取用时以 `skills/` 为准，别两处混装。
