@@ -2,7 +2,7 @@
 知识点: JVM 类加载
 层级: 进阶
 适用版本: JDK 8+（涉及 JDK9 模块化变化时注明）
-更新日期: 2026-11-16
+更新日期: 2026-11-30
 关联:
   - Java
   - JVM-内存模型
@@ -260,6 +260,157 @@ java.lang.ClassCastException: com.example.User cannot be cast to com.example.Use
 - JDK9 后三层加载器仍在，但 Bootstrap 加载部分平台模块，Platform 加载其余平台模块。
 - 模块化下同包拆分受限，`--add-exports` / `--add-opens` 仅作迁移期临时放行。
 
+## 10. 类加载耗时与 Metaspace 定量
+
+> 口径说明：本节数字分三类——【已验证事实】有官方文档或规范来源；【假设】是为估算设定的口径，不同应用差异大；【待验证】是拿不准、需实测确认的量。来源核验日期：2026-11-30。
+
+### 10.1 启动加载类数与耗时
+
+一个普通 Spring Boot Web 应用启动约加载 1 万个类：实测中位数启动 7.32 秒、加载 10319 个类（Spring Boot 4.1.2、JDK 25，来源见本节末尾）。
+
+典型 Spring Boot 应用启动加载约 8000–12000 个类；单类平均加载加验证约 0.2–0.5ms。单类耗时是假设口径，含读字节码、验证、准备与解析，不含类初始化执行静态块的时间。
+
+手算：耗时等于类数乘单类耗时。
+
+- 下限：8000 类乘 0.2ms 等于 1600ms，约 1.6 秒。
+- 上限：12000 类乘 0.5ms 等于 6000ms，约 6 秒。
+- 基准点：10000 类、单类 0.3ms 时，耗时为 3.0 秒。
+
+| 启动加载类数 | 单类 0.2ms | 单类 0.3ms | 单类 0.5ms |
+| --- | --- | --- | --- |
+| 4000 | 0.8 秒 | 1.2 秒 | 2.0 秒 |
+| 8000 | 1.6 秒 | 2.4 秒 | 4.0 秒 |
+| 12000 | 2.4 秒 | 3.6 秒 | 6.0 秒 |
+| 16000 | 3.2 秒 | 4.8 秒 | 8.0 秒 |
+| 24000 | 4.8 秒 | 7.2 秒 | 12.0 秒 |
+
+类数翻倍时耗时线性增长：同样单类耗时下，8000 类约 1.6–4.0 秒，16000 类约 3.2–8.0 秒，正好翻倍。实测佐证：nipafx 的实测应用加载约 25100 个类，启动约 15 秒，与本表 24000 类、单类 0.5ms 的 12 秒处于同一量级（其余时间为 Spring 初始化等工作）。
+
+### 10.2 Metaspace 占用
+
+JDK 8 起永久代被移除，类元数据放在本地内存的 Metaspace；`MaxMetaspaceSize` 默认 unlimited，只受操作系统可用内存限制（Oracle 官方调优指南）。`MetaspaceSize` 初始高水位默认约 12–20MB，依平台而定。
+
+每个已加载类的元数据约 1–2KB（含 Klass 结构与方法元数据）。这是假设口径、标待验证：方法多的类占用更大，空接口类占用更小，精确值需用 `jcmd` 实测。
+
+手算：占用等于类数乘单类占用，1KB 按 1024 字节换算。
+
+| 已加载类数 | 每类 1KB | 每类 2KB |
+| --- | --- | --- |
+| 5000 | 约 4.9MB | 约 9.8MB |
+| 10000 | 约 9.8MB | 约 19.5MB |
+| 20000 | 约 19.5MB | 约 39.1MB |
+| 50000 | 约 48.8MB | 约 97.7MB |
+
+即 10000 个类约 10–20MB。两个推论：
+
+- 与默认 unlimited 的关系：默认不设上限时，10000 个类只占 10–20MB，远不到触发 OOM 的程度；Metaspace 真正吃紧时，瓶颈在泄漏而不在正常加载量。设了 `MaxMetaspaceSize` 才有硬上限，超限即报 `OutOfMemoryError: Metaspace`。
+- 与初始高水位的对比：`MetaspaceSize` 默认约 12–20MB，10000 个类的 10–20MB 刚好跨过初始高水位，启动早期会触发一到两次为卸载类而做的 GC；把 `MetaspaceSize` 设到实测稳态值附近，可减少早期扩容（原文第 8 节已有此建议）。
+
+OOM 前的征兆数字（结合原文 §6.3 类加载器泄漏）：
+
+- `jcmd` 查看 Metaspace 时，已用（used）持续逼近已提交（committed），且每次热部署后已用不回落，只涨不降。
+- 泄漏量级估算：每次热部署残留 500 个类、每类按 1.5KB 计，100 次部署约残留 73.2MB；按此速度，一个上限 256MB 的 Metaspace 约 350 次部署即被泄漏占满。数字是假设口径下的算术，意在说明泄漏是线性累积、不是一次性爆掉。
+- 发现征兆后先查 GC Root，确认是哪个加载器被持有，再按原文 §6.3 清静态集合、注销驱动、停线程。
+
+### 10.3 双亲委派查找次数
+
+`loadClass` 流程是先查缓存、再委派父加载器、父加载不到才自己加载（原文 §4.1）；三层加载器为 Bootstrap、Platform（JDK 8 为 Extension）、Application。
+
+单次类加载请求最多走多少步：以应用类为例，应用加载器先调 `findLoadedClass` 查缓存，未命中则委派给 Platform，Platform 同样先查缓存、再委派给 Bootstrap，Bootstrap 查不到后逐层返回，各层依次尝试 `findClass`：Bootstrap 找不到、Platform 找不到，最后由应用加载器加载成功。计数如下：
+
+- `findLoadedClass` 缓存检查：最多 3 次（三层各 1 次）。
+- `findClass` 尝试：最多 3 次（三层各 1 次），其中应用类有 2 次是失败尝试（Bootstrap 与 Platform 各失败 1 次）。
+
+N 个类冷启动时，查找总次数随类数线性增长：
+
+- 缓存检查总数为 3N；N 等于 10000 时为 30000 次。
+- `findClass` 尝试上限为 3N；N 等于 10000 时为 30000 次，其中约 2N（20000 次）是失败尝试。
+- JDK 核心类由 Bootstrap 直接命中，失败尝试更少；上式是按“全部为应用类”的上限口径。
+
+并行类加载的收益：JDK 7 引入并行类加载能力，自定义加载器在静态块中调 `registerAsParallelCapable` 注册后，锁从“整个加载器一把锁”变成“按类名分锁”（Oracle 官方文档）；未注册时两个线程加载不同类也会串行排队。定性结论是：注册后只有加载同一个类才互斥，不同类可并发加载。
+
+数字对照（模型估算，非实测）：N 等于 10000、单类 0.3ms 时，串行加载约 3.00 秒；4 线程理想并行约 0.75 秒；按 70% 并行效率计约 1.07 秒。实际收益受线程数、磁盘 IO 与锁竞争影响，达不到理想线性加速，但“串行排队”这个瓶颈本身是被消除的。
+
+### 10.4 AppCDS 收益
+
+AppCDS（JEP 310，JDK 10）把应用类数据预处理进共享归档，启动时内存映射复用，减少类加载时间；JDK 12 起 JDK 类归档默认自带并默认启用，应用类需自行生成归档。
+
+官方与实测给出的收益口径（适用条件各不相同，不可直接混用）：
+
+| 来源 | 收益口径 | 适用条件 |
+| --- | --- | --- |
+| JEP 310 成功指标 | JEdit 基准启动提升 20–30%；6 个 JVM 进程的 Java EE 应用服务器省约 340MB 内存；Felix 基准内存降 18% | JEP 文本注明的特定基准，不具普遍适用性 |
+| nipafx 实测 | 加载约 25100 个类的大型桌面应用，启动从约 15 秒降到约 12 秒，省约 3 秒（20%） | 归档含 24212 个类，约 900 个类无法归档 |
+| javabrahman 实测 | Spring Boot 应用启动中位数从 7.32 秒降到 4.05 秒，省 3.27 秒（约 45%） | Spring Boot 4.1.2、JDK 25、CDS 归档 |
+
+换算到一个假设的启动 20 秒的应用上：
+
+| 收益口径 | 节省秒数 | 剩余启动时间 |
+| --- | --- | --- |
+| 20%（JEP 310 下限、nipafx 实测） | 4.0 秒 | 16.0 秒 |
+| 30%（JEP 310 上限） | 6.0 秒 | 14.0 秒 |
+| 45%（Spring Boot CDS 实测） | 9.0 秒 | 11.0 秒 |
+
+注意三点：
+
+- CDS 只对归档内的共享类有效：未进归档的类（动态生成类、自定义加载器加载的类等）仍走正常加载，收益随归档覆盖率波动。
+- 应用类需自行生成归档：先用 `-XX:DumpLoadedClassList` 导出加载类清单，再用 `-Xshare:dump` 加 `-XX:SharedArchiveFile` 生成归档文件，启动时用 `-Xshare:on` 加 `-XX:SharedArchiveFile` 指定归档；JDK 13 起可用 `-XX:ArchiveClassesAtExit` 在退出时动态生成归档，省去手动导清单一步。
+- 生成归档时的 classpath 必须与使用时一致（或为其前缀），否则 JVM 会拒绝启动（`-Xshare:on`）或静默禁用 AppCDS、按正常加载启动（`-Xshare:auto`，默认）；依赖升级后要重新生成归档。
+
+### 10.5 边界条件
+
+- 启动类数是假设口径：8000–12000 只覆盖典型 Spring Boot Web 应用；微服务、桌面应用、只含少量依赖的工具类应用差异大，实测应以 `ClassLoadingMXBean` 的已加载类数或 `-Xlog:class+load` 日志计数为准。
+- 单类耗时受磁盘与验证开关影响：机械硬盘、冷缓存、jar 包未解压时读字节码更慢；`-Xverify:none`（JDK 13 起已移除，勿用）曾能跳过验证压低耗时，现代 JDK 上不存在这个捷径。
+- Metaspace 单类占用因方法数而异：1–2KB 只是量级假设，方法多、常量池大的类占用更高，精确值需用 `jcmd VM.metaspace` 或 `GC.class_stats` 实测，不可把估算值当预算依据。
+- CDS 收益随应用不同波动大：20–45% 都是特定基准或特定应用的实测值，类加载占启动比重越低、归档覆盖率越低，收益越小；以“20 秒省 4–9 秒”作承诺前，先在自己的应用上实测。
+- 并行类加载的加速是模型估算：4 线程 70% 效率的 1.07 秒是算术推导，不是压测结果；IO 瓶颈下多线程未必加速，先测再下结论。
+- 类初始化时间不包含在本节耗时内：静态块执行、Spring Bean 创建、连接池建连等都不属于类加载阶段，启动总时间比本节数字大。
+
+### 复算口径
+
+以下 Python 3 代码重算本节全部关键数字，实测跑通过，输出与正文逐项一致：
+
+```python
+# 复算: 类加载耗时、Metaspace 占用、委派查找次数、CDS 节省秒数
+def load_time(n, t_ms):
+    return n * t_ms / 1000.0
+
+# 10.1: 8000 类 x 0.2ms = 1.6 秒; 12000 类 x 0.5ms = 6.0 秒
+print(load_time(8000, 0.2), load_time(12000, 0.5))
+assert load_time(8000, 0.2) == 1.6
+assert load_time(12000, 0.5) == 6.0
+assert load_time(10000, 0.3) == 3.0
+
+# 10.2: 10000 类 x 1KB = 9.8MB; x 2KB = 19.5MB
+assert round(10000 * 1 / 1024, 1) == 9.8
+assert round(10000 * 2 / 1024, 1) == 19.5
+# 泄漏估算: 100 次部署 x 500 类 x 1.5KB = 73.2MB
+assert round(100 * 500 * 1.5 / 1024, 1) == 73.2
+
+# 10.3: N=10000 时缓存检查 3N = 30000, 失败尝试约 2N = 20000
+assert 3 * 10000 == 30000
+assert 2 * 10000 == 20000
+# 串行 3.00 秒; 4 线程理想并行 0.75 秒; 按 70% 效率 1.07 秒
+assert load_time(10000, 0.3) == 3.0
+assert round(load_time(10000, 0.3) / 4, 2) == 0.75
+assert round(load_time(10000, 0.3) / 4 / 0.7, 2) == 1.07
+
+# 10.4: 启动 20 秒的应用, 20% 省 4.0 秒, 30% 省 6.0 秒, 45% 省 9.0 秒
+assert 20 * 0.20 == 4.0
+assert 20 * 0.30 == 6.0
+assert 20 * 0.45 == 9.0
+print("全部复算通过")
+```
+
+来源（核验日期 2026-11-30）：
+
+- JVM 规范类加载流程（加载、连接、初始化）：https://www.cs.cornell.edu/andru/javaspec/12.doc.html
+- JEP 310 Application Class-Data Sharing：https://openjdk.org/jeps/310
+- Oracle JDK 8 调优指南，Metaspace 默认 unlimited、`MetaspaceSize` 默认约 12–20MB：https://docs.oracle.com/javase/8/docs/technotes/guides/vm/gctuning/considerations.html
+- Oracle 并行类加载文档（JDK 7，`registerAsParallelCapable` 按类名分锁）：https://docs.oracle.com/javase/8/docs/technotes/guides/lang/cl-mt.html
+- nipafx AppCDS 实测（25100 类、15 秒省 3 秒）：https://nipafx.dev/java-application-class-data-sharing/
+- javabrahman Spring Boot 实测（10319 类、7.32 秒到 4.05 秒）：https://www.javabrahman.com/spring/spring-boot-startup-memory-tuning-cds-aot/
+
 ## 实战案例
 
 ### 案例一：同名类强转报 ClassCastException，类名明明一样
@@ -275,6 +426,8 @@ java.lang.ClassCastException: com.example.User cannot be cast to com.example.Use
 - 结论：部署卸载时清静态集合、注销驱动、停线程，`ThreadLocal` 用完 `remove()`。原文第 8 节的性能口径也指向同一方向：控制加载器数量，避免频繁新建加载器，防止 Metaspace 碎片与重复加载；`-XX:MetaspaceSize` 设下限减少早期扩容，观察 `-Xlog:class+load` 峰值。
 
 ## 小技巧与冷知识
+
+【小技巧】依赖升级后要重新生成 AppCDS 归档，否则归档会被静默禁用：归档生成时的 classpath 必须与使用时一致，改了依赖版本、换了 jar 就等于 classpath 变了，旧归档直接失效、启动时间悄悄回到没开 CDS 的水平（`-Xshare:on` 时 JVM 会直接拒绝启动）。验证办法是启动时加 `-Xlog:class+load=info`，看日志里类的来源是不是共享归档文件；看不到共享来源就说明归档没生效，先重新走一遍导清单、生成归档的流程。
 
 【小技巧】`URLClassLoader` 用完要 `close()`：Java 7 起它实现了 `Closeable`，close 后释放占用的 jar 文件句柄，加载器本身也不再加载新类。插件、热部署场景不 close，Windows 上最明显——应用还跑着，jar 文件删不掉、覆盖升级直接失败；Linux 上旧文件 inode 也一直被占着。用 `try-with-resources` 包起来最省事，卸载顺序是先停用加载器、再 close，别反过来。
 
@@ -296,13 +449,14 @@ java.lang.ClassCastException: com.example.User cannot be cast to com.example.Use
 
 【小技巧】同一个加载器不能重复定义同名类：`defineClass` 对同一个名字调两次，第二次抛 `LinkageError: attempted duplicate class definition`。字节码增强、热替换工具想让新版本生效，必须新建一个加载器重新加载，而不是在旧加载器上再 define 一次；这也是热部署“新加载器 + 丢旧加载器”这个套路的底层原因。
 
-## 10. 面试与自测
+## 11. 面试与自测
 - 类生命周期七阶段是什么？准备阶段为何只赋零值？
 - 主动引用 6 种场景？被动引用 3 个例子分别说明什么？
 - 双亲委派流程三步？为何说重写 `findClass` 而非 `loadClass`？
 - TCCL 解决什么问题？JDBC 为何不用它不行？
 - `cannot be cast to X` 同名异常的根因与定位命令是什么？
 - 自测答案标准：能默写 `loadClass` 伪代码 + 手写 `findClass` 骨架即过关。
+- 7. 一个 Spring Boot 应用启动加载 10000 个类、单类平均加载加验证 0.3ms，类加载阶段大约耗时多久？按 JEP 310 的 20–30% 口径，AppCDS 能把一个 20 秒启动的应用省到多少秒？为什么实测比例可能偏离这个区间？
 
 ### 参考答案
 
@@ -318,13 +472,15 @@ java.lang.ClassCastException: com.example.User cannot be cast to com.example.Use
 
 6. 过关标准即两部分。loadClass 伪代码关键步骤：`findLoadedClass(name)` 查缓存，命中直接返回；未命中则委派父加载器（父为 null 时找 Bootstrap）；父加载不到才调自己的 `findClass(name)`。findClass 骨架要点：只重写 `findClass`、不重写 `loadClass`；把类名中的 `.` 换成 `/` 并拼上 `.class` 定位文件；读出字节数组后调 `defineClass(name, bytes, 0, bytes.length)` 生成 Class 对象；读不到或 IO 异常时包装为 `ClassNotFoundException` 抛出；字节来源可换成解密、网络或数据库，骨架逻辑不变。
 
-## 11. 关联知识
+7. 类加载阶段约 3.0 秒：10000 乘 0.3ms 等于 3000ms。按 JEP 310 的 20–30% 口径，20 秒启动的应用可省 4–6 秒，剩 14–16 秒。实测比例可能偏离的原因有三点：第一，20–30% 是 JEP 310 针对 JEdit 基准的成功指标，不是通用承诺，nipafx 实测大型桌面应用省 20%、javabrahman 实测 Spring Boot 应用省约 45%，不同应用差异大；第二，CDS 只对归档内的共享类有效，归档覆盖率低、动态类多时收益打折；第三，类加载占启动总时间的比重不同，Spring 初始化、建连等耗时占比高的应用，省掉类加载时间后整体启动降幅会被摊薄。
+
+## 12. 关联知识
 
 ### 前置知识
 
-- [JVM 内存模型](开发语言/Java/JVM/JVM-内存模型.md)：方法区、Metaspace 是类元数据存放处，类卸载与 Metaspace OOM 的关系都在该篇（原文第 11 节与第 6.3 节）。
-- [JVM-GC调优](开发语言/Java/JVM/JVM-GC调优.md)：类卸载由 GC 回收加载器触发，Metaspace OOM 需结合 GC 日志看（原文第 11 节与第 6.3 节）。
-- [Java](开发语言/Java/Java.md)：反射、SPI、`ServiceLoader`、Tomcat 容器隔离均建立在类加载之上，读本篇前先有 Java 语言基础的坐标（原文第 11 节与第 4.2 节）。
+- [JVM 内存模型](开发语言/Java/JVM/JVM-内存模型.md)：方法区、Metaspace 是类元数据存放处，类卸载与 Metaspace OOM 的关系都在该篇（原文第 12 节与第 6.3 节）。
+- [JVM-GC调优](开发语言/Java/JVM/JVM-GC调优.md)：类卸载由 GC 回收加载器触发，Metaspace OOM 需结合 GC 日志看（原文第 12 节与第 6.3 节）。
+- [Java](开发语言/Java/Java.md)：反射、SPI、`ServiceLoader`、Tomcat 容器隔离均建立在类加载之上，读本篇前先有 Java 语言基础的坐标（原文第 12 节与第 4.2 节）。
 - JVM-内存模型：方法区 / Metaspace 是类元数据存放处，卸载与之直接相关。
 - JVM-GC调优：类卸载由 GC 回收加载器触发，Metaspace OOM 需结合 GC 日志看。
 - Java：反射、SPI、`ServiceLoader`、Tomcat 容器隔离均建立在类加载之上。
