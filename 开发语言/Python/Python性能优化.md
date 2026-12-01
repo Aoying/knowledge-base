@@ -2,7 +2,7 @@
 知识点: Python性能优化
 层级: 进阶
 适用版本: 通用
-更新日期: 2026-11-16
+更新日期: 2026-12-01
 关联:
   - Python
   - asyncio
@@ -122,6 +122,47 @@ print(f"sum: {t_sum:.4f}s, 手动循环: {t_man:.4f}s")
 - [Python-多进程与GIL](开发语言/Python/Python-多进程与GIL.md)：本篇第 3 节并发边界——CPU 密集型任务用多进程绕开 GIL，GIL 的完整机制见该篇。
 - [asyncio](开发语言/Python/asyncio.md)：本篇第 3 节并发边界——IO 密集型任务用多线程或 asyncio，asyncio 的事件循环模型见该篇。
 
+## 6. 定量对照（续）：拼接、推导式与排序 key
+
+下面三组对照用标准库 timeit.repeat（repeat=5、number=100，取最小值）实跑得出（本 VM，Python 3.12.3，2026-12-01），硬件与运行环境不同数值会变，看倍数关系不看绝对值；读法与第 4 节一致。
+
+```python
+import timeit
+from operator import itemgetter
+
+# 对照 4：字符串拼接，join vs +=（1 万个 20 字符片段，repeat=5 取最小值）
+parts = ["x"*20]*10000
+t_join = min(timeit.repeat(lambda: "".join(parts), repeat=5, number=100))
+def plus():
+    s = ""
+    for p in parts: s += p
+    return s
+t_plus = min(timeit.repeat(plus, repeat=5, number=100))
+print(f"join: {t_join:.4f}s, +=: {t_plus:.4f}s")
+# 本机实测：join 0.0070s，+= 0.0402s，约 5.8 倍
+
+# 对照 5：推导式 vs 循环 append（1 万个元素平方，repeat=5 取最小值）
+data = list(range(10000))
+t_comp = min(timeit.repeat(lambda: [x*x for x in data], repeat=5, number=100))
+def loop_app():
+    r = []
+    for x in data: r.append(x*x)
+    return r
+t_loop = min(timeit.repeat(loop_app, repeat=5, number=100))
+print(f"推导式: {t_comp:.4f}s, 循环append: {t_loop:.4f}s")
+# 本机实测：推导式 0.0280s，循环 append 0.0349s，约 1.2 倍
+
+# 对照 6：排序 key，itemgetter vs lambda（5000 条记录，repeat=5 取最小值）
+recs = [(i % 97, i) for i in range(5000)]
+t_ig = min(timeit.repeat(lambda: sorted(recs, key=itemgetter(0)), repeat=5, number=100))
+t_lam = min(timeit.repeat(lambda: sorted(recs, key=lambda t: t[0]), repeat=5, number=100))
+print(f"itemgetter: {t_ig:.4f}s, lambda: {t_lam:.4f}s")
+# 本机实测：itemgetter 0.0194s，lambda 0.0379s，约 2.0 倍
+```
+
+- 读法：join 对 += 约 5.8 倍，拼接量越大差距越大（CPython 对 += 有原地优化，但 join 一次分配、语义更稳，第 2 节已有说明）；推导式对循环 append 只有约 1.2 倍，与小技巧节"快约两成"一致——写法微调级收益，别指望它救热点；itemgetter 对 lambda 约 2.0 倍，C 实现省一层 Python 函数调用，机制见小技巧节。
+- 边界：三组数字都是本 VM 用 timeit.repeat（repeat=5、number=100）取最小值的结果，换机器、换数据量倍数会变；`+=` 的原地优化只在引用计数为 1 时生效（CPython 实现细节），别依赖它做性能保证。
+
 ## 实战案例
 
 ### 案例一：10 万元素查成员，list 比 set 慢几千倍
@@ -172,14 +213,19 @@ print(f"sum: {t_sum:.4f}s, 手动循环: {t_man:.4f}s")
 
 【冷知识】`functools.cache` 就是 `lru_cache(maxsize=None)` 的简写：Python 3.9 起可以用 `@cache` 代替 `@lru_cache(maxsize=None)`，两者行为完全一致。无界缓存省掉了“设多大”的纠结，但也省不掉原文说的风险——缓存永不淘汰，键一多照样吃满内存。
 
+【小技巧】timeit 对照要把完整可跑代码贴进笔记再跑，别只记结论：本篇第 4、6 节的每组数字都贴了完整代码，换机器重跑一遍就知道倍数变没变。只记"快 5.8 倍"不留代码，下次换环境就没法复核——数字会过时，代码才是复核的锚点。
+
 ## 面试与自测
 
 1. cProfile 和 timeit 分别适合定位什么问题？line_profiler 在流程里处在哪个位置？
 2. 为什么成员检查要用 set 而不用 list？lru_cache 有什么使用前提和风险？
 3. CPU 密集和 IO 密集任务在 Python 里分别适合什么并发模型？为什么 asyncio 加速不了 CPU 计算？
 
+4. 字符串拼接为什么推荐 join 而不是循环 +=？推导式比循环 append 快多少量级？
+
 ### 参考答案
 
 1. cProfile 适合函数级定位（哪个函数 cumtime 高）；timeit 适合两种写法的微基准对比；line_profiler 处在 cProfile 之后，用于把热点函数细化到具体行，三者是“函数 → 行”的递进关系。
 2. set 成员检查平均 O(1)，list 是 O(n)，数据量越大差距越大；lru_cache 要求函数是纯函数且参数可哈希，风险是无界缓存吃内存、缓存过期导致 stale 数据。
 3. CPU 密集用多进程（绕开 GIL），IO 密集用多线程或 asyncio；asyncio 是单线程事件循环，CPU 计算会占住循环不让出，包进协程也不会变快，只会拖慢其他任务。
+4. join 一次分配，本 VM 实测约 5.8 倍（拼接量越大差距越大）；+= 依赖 CPython 原地优化、只在引用计数为 1 时生效，不可依赖它做性能保证。推导式只快约 1.2 倍，是写法微调级收益，救不了热点；先抓选型类问题（set、缓存、数据结构）。
