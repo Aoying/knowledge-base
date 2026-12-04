@@ -552,4 +552,3 @@
 - **安装方法**：`npx rea-agents setup`（或客户端插件安装）；REA setup 本身不装 Node.js / Ghidra / IDA / JADX 等分析引擎，需自备。只收集不安装。
 - **依赖**：Node.js + 各分析引擎（Ghidra/IDA/JADX/Kuna/Binwalk/Unblob 等，按目标自选）。
 - **安全注意**：只收集不安装。已通读 7 个 SKILL.md 全文（2026-12-04 核验，共约 1080 行）：纯指令文本，无恶意代码、无敏感信息读取、无网络上传、无危险命令；主 skill 明确只读分析、不运行目标、不写原数据库，setup 改动需用户批准后才应用。但注意两点：① 逆向工程涉及他人已发布产物，取用时只分析自己有权分析的目标；② `npx -y rea-agents@latest` 兜底命令只在可信目录外运行，别在目标项目目录里跑。
-同时更新分类索引 [Agent 开发] 行末尾追加：、morluto/rea（逆向工程 Agent Skills：已发布产物反推行为 + 开发工作流 Skills）；Frontmatter 更新日期 bump 到收录当日。
