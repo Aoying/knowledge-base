@@ -2,7 +2,7 @@
 知识点: 结构化输出与JSON约束
 层级: 进阶
 适用版本: 通用（Ollama / OpenAI 兼容接口）
-更新日期: 2026-11-16
+更新日期: 2026-12-04
 关联:
   - Tool-Calling
   - Prompt-工程
@@ -161,6 +161,142 @@ for attempt in range(MAX_RETRY):  # 上限一般 2–3 次
 raise StructuredOutputError(...)  # 超限：落盘原始输出 + 报错，人工介入
 ```
 
+## 7. 定量：约束的 token 账与重试成本
+前面几节讲了“约束分三层、失败要重试”，本节把这两件事换算成 token 账：schema 到底贵不贵、重试到底烧多少、
+什么情况下约束解码反而更划算。先划一条线：本节只算 token 账，不算内容对错——约束解码保的是语法合规，
+不是内容正确（与第 5.1 节口径一致，见 7.2 节末尾）。
+
+### 7.1 Schema 的 token 开销：固定成本
+先看一个具体例子。小说引擎章节分析回写（第 4 节）的 schema，五类结构、约 15 个字段（示例只列其中五类，原文第 4 节的 entities 一类略去、结构同理）：
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "entity_changes": {"type": "array", "items": {"type": "object", "properties": {
+      "entity_id": {"type": "string", "description": "Entity 表中已有的实体 id"},
+      "change_type": {"type": "string", "enum": ["新增", "修改", "删除"]},
+      "field": {"type": "string", "description": "变化的字段名"},
+      "old_value": {"type": "string"}, "new_value": {"type": "string"}},
+      "required": ["entity_id", "change_type"]}},
+    "relations": {"type": "array", "items": {"type": "object", "properties": {
+      "from_id": {"type": "string"}, "to_id": {"type": "string"},
+      "relation_type": {"type": "string", "enum": ["亲属", "敌对", "合作", "从属"]}}}},
+    "events": {"type": "array", "items": {"type": "object", "properties": {
+      "event_id": {"type": "string"}, "chapter": {"type": "integer"},
+      "description": {"type": "string", "description": "一句话概括事件"}}}},
+    "facts": {"type": "array", "items": {"type": "object", "properties": {"fact": {"type": "string"}, "confidence": {"type": "number", "description": "0 到 1 之间"}}}},
+    "rules": {"type": "array", "items": {"type": "object", "properties": {"rule": {"type": "string"}, "scope": {"type": "string", "description": "规则适用范围"}}}}
+  },
+  "required": ["entity_changes", "relations", "events", "facts", "rules"],
+  "additionalProperties": false
+}
+```
+
+估算口径：这份 schema 文本约 1000–1400 字符，按英文约 4 字符/token、中文约 1.5–2 字符/token 的经验换算 【假设】，
+schema 本身约 250–400 token，取中值 300 token 参与下文计算。换算口径是经验值，不同 tokenizer 的实际数字会有出入（见 7.4 节第 1 条）。
+占比口径：schema / (schema + 输出)，即 schema 在“一次结构化输出总 token”里的份额 【假设】：
+
+| 单次输出 JSON | schema 250 token | schema 300 token（中值） | schema 400 token |
+| --- | --- | --- | --- |
+| 约 400 token | 38.5% | 42.9% | 50.0% |
+| 约 1500 token | 14.3% | 16.7% | 21.1% |
+
+结论：schema 是固定成本，输出越长占比越低。短输出（约 400 token）时 schema 占约 40%–50%，几乎等于又发了一份输出；
+长输出（约 1500 token）时只占约 15%–25%，相对就不贵了。所以“schema 太贵”不能只看绝对值，要看输出长度：
+输出越短，越要精简 schema（第 2 节“字段宁少勿多”在这里直接变成钱）；输出越长，schema 的固定成本越可以忽略。
+
+### 7.2 重试成本期望：自由生成 vs 约束解码
+设自由生成单次 JSON 解析成功率为 p，取 p = 0.9 / 0.7 / 0.5 三档，均为 【假设】，不是实测值——
+不同模型、不同任务的真实 p 差别很大，代入自己的实测 p 重新算才有意义。每次失败重试消耗一次完整输出 token；
+单次输出取 500 token，schema 取 300 token。期望尝试次数为 1/p，期望总 token 为单次输出 token 除以 p：
+
+| p（单次解析成功率）【假设】 | 期望尝试次数 1/p | 自由生成期望总 token | 约束解码总 token（schema 300 + 输出 500） |
+| --- | --- | --- | --- |
+| 0.9 | 1.111 次 | 555.6（多耗 55.6） | 800 |
+| 0.7 | 1.429 次 | 714.3（多耗 214.3） | 800 |
+| 0.5 | 2.000 次 | 1000.0（多耗 500.0） | 800 |
+
+读法：p = 0.9 时自由生成期望只多烧 55.6 token，远低于 schema 的 300 token 固定成本，自由生成更便宜；
+p = 0.5 时自由生成期望多烧 500 token，已经贵过 schema，约束解码更便宜。p = 0.7 时两者接近（714.3 vs 800），
+自由生成仍略便宜，但一次运气不好就反超。
+注意：约束解码一栏按“解析成功率 100%”计，但这只是语法层面的 100%——解码层拦得住非法 token，
+拦不住合规但错误的内容（第 5.1 节）【已验证事实】。内容错了照样要靠程序层业务校验拦、靠重试修，
+本节的账里不含这部分，见 7.4 节第 5 条。
+
+### 7.3 盈亏平衡点
+简式：当自由生成的期望重试 token 超过 schema 的固定 token 成本时，约束解码更划算。
+期望重试 token = 单次输出 token × (1/p − 1)，令它等于 schema token，解出临界成功率：
+
+```text
+p* = T_输出 / (T_输出 + T_schema) = 500 / (500 + 300) = 0.625
+```
+
+即单次输出 500 token、schema 300 token 时，自由生成单次解析成功率低于 0.625，约束解码在期望上更划算；
+高于 0.625，自由生成在期望上更便宜：
+
+| p 【假设】 | 期望重试 token | 与 schema 300 token 比较 | 期望上更划算的一方 |
+| --- | --- | --- | --- |
+| 0.9 | 55.6 | 远低于 schema | 自由生成 |
+| 0.7 | 214.3 | 低于 schema，但已接近 | 自由生成（优势很小） |
+| 0.5 | 500.0 | 高于 schema | 约束解码 |
+
+这条线会随参数移动：输出越长、schema 越小，临界 p* 越低，自由生成越容易赢；输出越短、schema 越大，
+临界 p* 越高，约束解码越容易赢。代入自己的数字重算即可，不要把 0.625 当成通用结论。
+
+### 7.4 边界条件
+1. token 换算口径是经验值，不同 tokenizer 有差异：英文约 4 字符/token、中文约 1.5–2 字符/token 只是粗估 【假设】；
+   中文字段名、长 description、枚举值多的 schema，实际 token 可能高于估算。关键数字上生产前，先用目标模型的 tokenizer 实测一次。
+2. 约束解码本身有延迟与实现成本：schema 要先编译成文法（如 llama.cpp 的 GBNF，见小技巧节），首 token 延迟会上升；
+   部分接口按 schema 复杂度收费或限长。token 账省了，不等于总成本省了。
+3. 重试不只烧 token，还烧时间与上下文：第 3 节的重试环会把失败输出和错误信息追加进历史消息，失败输出仍占上下文窗口；
+   连续失败两次后，历史里堆的尽是错误输出，模型越修越偏的风险也在涨。只算 token 会低估重试的真实代价。
+4. schema 越大固定成本越高、嵌套越深约束收益越大：字段多、嵌套深的 schema 本身更贵，但也正是这种 schema 下
+   自由生成的单次成功率 p 更低、重试更烧钱；两边同时变，盈亏点要重算，不能只凭“schema 大所以别用约束”或“嵌套深所以必须用约束”下结论。
+5. 内容正确性不在本节账内：数值对错、跨字段一致性、引用存在性都不在 schema 的保证范围内（第 5.1 节）【已验证事实】；
+   约束解码把“格式重试”省掉了，但“内容重试”还在，程序层业务校验的成本一分都不能省。
+
+### 7.5 复算代码
+以下代码用 Python 标准库逐项重算 7.1–7.3 节的数字，可直接运行：
+
+```python
+# 复算：第 7 节定量数字（标准库 only；输入均为算术假设）
+schema_lo, schema_hi, schema_mid = 250, 400, 300
+t_out = 500
+print("== 7.1 schema 占比 ==  口径：schema / (schema + 输出)")
+for out in (400, 1500):
+    lo, hi = 100*schema_lo/(schema_lo+out), 100*schema_hi/(schema_hi+out)
+    mid = 100*schema_mid/(schema_mid+out)
+    print(f"输出 {out} token：占比 {lo:.1f}%~{hi:.1f}%，中值(schema 300) {mid:.1f}%")
+print("== 7.2 重试成本期望 ==  自由生成期望总 token = 500 / p；约束解码 800 token")
+for p in (0.9, 0.7, 0.5):
+    print(f"p={p}：期望尝试 {1/p:.3f} 次，自由生成期望 {t_out/p:.1f} token"
+          f"（多耗 {t_out*(1/p-1):.1f}），约束解码 800 token")
+print("== 7.3 盈亏平衡点 ==  临界 p* = 500 / (500 + 300) = 0.625")
+print("自由生成期望重试 token = 500 * (1/p - 1)，超过 schema 300 时约束解码更划算")
+for p in (0.9, 0.7, 0.5):
+    extra = t_out*(1/p-1)
+    v = "约束解码更划算" if extra > schema_mid else "自由生成更划算"
+    print(f"p={p}：期望重试 {extra:.1f} token vs schema 300 token -> {v}")
+```
+
+复算输出（2026-12-04 实跑，与上文表格一致）【已验证事实】：
+
+```text
+== 7.1 schema 占比 ==  口径：schema / (schema + 输出)
+输出 400 token：占比 38.5%~50.0%，中值(schema 300) 42.9%
+输出 1500 token：占比 14.3%~21.1%，中值(schema 300) 16.7%
+== 7.2 重试成本期望 ==  自由生成期望总 token = 500 / p；约束解码 800 token
+p=0.9：期望尝试 1.111 次，自由生成期望 555.6 token（多耗 55.6），约束解码 800 token
+p=0.7：期望尝试 1.429 次，自由生成期望 714.3 token（多耗 214.3），约束解码 800 token
+p=0.5：期望尝试 2.000 次，自由生成期望 1000.0 token（多耗 500.0），约束解码 800 token
+== 7.3 盈亏平衡点 ==  临界 p* = 500 / (500 + 300) = 0.625
+自由生成期望重试 token = 500 * (1/p - 1)，超过 schema 300 时约束解码更划算
+p=0.9：期望重试 55.6 token vs schema 300 token -> 自由生成更划算
+p=0.7：期望重试 214.3 token vs schema 300 token -> 自由生成更划算
+p=0.5：期望重试 500.0 token vs schema 300 token -> 约束解码更划算
+```
+
 ## 小技巧与冷知识
 
 【小技巧】`additionalProperties: false` 要显式写在每个对象上：OpenAI 的 Structured Outputs 强制要求每个对象都加这一项，否则请求会被拒；llama.cpp 把 schema 转文法时默认也是 false。它的作用是堵住“模型多吐一个没定义的字段”——不写的话，解码层拦不住多余字段，只能靠程序层事后剔除，等于白白浪费一层约束。
@@ -179,6 +315,8 @@ raise StructuredOutputError(...)  # 超限：落盘原始输出 + 报错，人�
 
 【冷知识】模型常犯的错，都是 JSON 语法本来就不允许的东西：JSON 没有注释、没有尾逗号、key 必须用双引号，单引号、`NaN`、尾逗号全是非法语法。`json.loads` 报错会直接报出行列号，排障先看报错位置再决定是修提取逻辑还是重试，别一上来就怀疑模型“又幻觉了”——很多时候只是语法层面的小毛病。
 
+【小技巧】 先算一笔 token 账再决定上不上 schema 约束：短输出配大 schema 时，schema 本身可能占到总 token 的四五成（第 7 节），这时先精简字段比直接上约束更划算；只有当自由生成的单次解析成功率低于临界值（单次输出 500 token、schema 300 token 时约 0.625）时，约束解码在期望上才更便宜。别凭感觉上约束，也别凭感觉省约束。
+
 ## 面试与自测
 
 1. JSON mode 保证什么、不保证什么？原文说本地链路里最强的一层约束是什么？
@@ -186,6 +324,8 @@ raise StructuredOutputError(...)  # 超限：落盘原始输出 + 报错，人�
 3. Schema 设计的三条经验是什么？为什么要给“不知道”留合法出口？
 
 4. Schema 约束保证得了字段与类型，那数值对错与跨字段一致性（如 end 大于 start）该在哪一层查？ strict 模式下 minLength、pattern 这类约束为什么指望不上？
+
+5. 单次输出 500 token、schema 300 token 时，自由生成 JSON 的单次解析成功率低于多少，约束解码在期望 token 上更划算？这个临界值会随哪些参数移动？
 
 ### 参考答案
 
@@ -195,7 +335,9 @@ raise StructuredOutputError(...)  # 超限：落盘原始输出 + 报错，人�
 
 4. 只能在程序层查。Schema 保证的是形状，不保证内容正确——OpenAI 官方文档原话是 "Structured Outputs can still contain mistakes"，模型会为了凑满 schema 而编造值；数值对错、跨字段一致性（end 是否大于 start、行项目求和是否等于总计）、引用存在性，都只能由程序层的业务校验来查。minLength、maxLength、pattern 是值级约束，token 级的执行机制只能拦“下一个 token 合不合法”，查不了“整个字符串有多长、长什么样”，OpenAI strict 模式明确不支持这类约束，要靠客户端 pydantic field_validator 在程序层补；本地 llama.cpp 的 GBNF 同理只支持 JSON Schema 子集，不支持的关键字会被静默跳过。
 
-## 7. 关联知识
+5. 临界成功率 p* = 500 / (500 + 300) = 0.625。推导：自由生成的期望重试 token 是 500 × (1/p − 1)，令它等于 schema 的 300 token 固定成本，解得 p = 0.625；p 低于 0.625 时约束解码更划算，高于时自由生成更便宜。临界值随参数移动：输出越长或 schema 越小，p* 越低，自由生成越容易赢；输出越短或 schema 越大，p* 越高，约束解码越容易赢。注意这只是 token 账：约束解码只保语法不保内容正确，内容校验与重试的成本不在这笔账里。
+
+## 8. 关联知识
 
 - [Prompt-工程](AI与大模型/Prompt-工程.md)：约束的提示层——格式要求、兜底条款、few-shot 锚定
 - [Tool-Calling](AI与大模型/Agent/Tool-Calling.md)：工具参数是结构化输出的特例，校验与重试逻辑可互参
