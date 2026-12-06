@@ -2,7 +2,7 @@
 知识点: Skills 索引
 层级: 基础
 适用版本: 通用
-更新日期: 2026-12-05
+更新日期: 2026-12-06
 关联:
   - AI知识点地图
   - RAG-Skills
@@ -547,7 +547,7 @@
 - **功能**：7 个 Agent Skills：主 skill `reverse-engineer-anything`（读已发布产物做反推、反编译、版本对比、证据记录，覆盖原生/托管/Electron/JavaScript、APK、固件、浏览器目标）+ 6 个开发工作流 skill（`rea-analysis-optimization` 分析提速、`rea-artifact-format` 新文件格式接入、`rea-bug-fix` 缺陷定位到所属边界、`rea-changelog-update` 发版日志、`rea-ci-tests-audit` CI 套件审计、`rea-tool-design` 工具契约设计）。载体是 REA MCP Server / CLI（`rea` 命令），只读分析，不运行目标、不写原数据库。
 - **适用场景**：与 ao 主线（小说引擎/Agent）直接关系弱——逆向工程不是他的方向；但 `rea-bug-fix`（缺陷定位到所属边界再修）、`rea-ci-tests-audit`（CI 套件审计防假通过）、`rea-tool-design`（工具契约与 Evidence 语义）三条是通用开发工作流方法论，可作 Agent 工程参考；主 skill 仅在需要分析已发布产物/二进制时才有价值。
 - **来源**：https://github.com/morluto/rea（公开仓库）
-- **热度/更新**：489,093 stars（2026-12-04 GitHub API 核验）、2026-04-14 创建，最近推送 2026-12-04，未归档。注：star 数对 2026 年 4 月建库的项目而言异常高，收录以内容质量为准，不以 star 数背书。
+- **热度/更新**：490,940 stars（2026-12-06 GitHub API 核验）、2026-04-14 创建，最近推送 2026-12-06，未归档。注：star 数对 2026 年 4 月建库的项目而言异常高，收录以内容质量为准，不以 star 数背书。
 - **许可证**：MIT（API 核验）。
 - **安装方法**：`npx rea-agents setup`（或客户端插件安装）；REA setup 本身不装 Node.js / Ghidra / IDA / JADX 等分析引擎，需自备。只收集不安装。
 - **依赖**：Node.js + 各分析引擎（Ghidra/IDA/JADX/Kuna/Binwalk/Unblob 等，按目标自选）。
