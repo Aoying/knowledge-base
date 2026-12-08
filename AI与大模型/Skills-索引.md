@@ -2,7 +2,7 @@
 知识点: Skills 索引
 层级: 基础
 适用版本: 通用
-更新日期: 2026-12-07
+更新日期: 2026-12-08
 关联:
   - AI知识点地图
   - RAG-Skills
@@ -574,3 +574,14 @@
 - **安装方法**：`pip install skillopt`（主 CLI）；插件/MCP 集成壳在仓库 `plugins/` 下、不在 PyPI wheel 内。只收集不安装。
 - **依赖**：Python 3.10+；优化器与目标模型后端（OpenAI/Azure/Claude/Qwen/MiniMax 或 OpenAI 兼容端点，本地 Ollama 走 openai_compatible 的可行性待验证）。
 - **安全注意**：只收集不安装。已通读 5 个 SKILL.md 全文（2026-12-07 核验，共 796 行）：无恶意代码、无危险命令；但 SkillOpt-Sleep 的 harvest 阶段会读取本地历史会话记录（如 `~/.claude/projects/` 下的 jsonl）并把摘要送给所选后端模型重跑，SKILL.md 原文自承「transcript path is not guaranteed to remove every secret before those calls」——模式脱敏不保证清掉所有密钥。真要用：先在无敏感内容的项目上 dry-run，确认后端是本地模型或可信端点，再谈 adopt；`--auto-adopt` 这类自动改活文件的开关不要开。
+
+### 59. skill-distill（sybil-solutions/skill-distill）把强模型的好会话蒸馏成弱模型能复现的 Skill：教师-学生回路 + 三次试验门禁
+
+- **功能**：单个主 skill（`skills/skill-distill/SKILL.md`，208 行）+ 三个 Python 脚本（`distill.py` 记账/试验编排 373 行、`extract_session.py` 会话日志提取 291 行、`capture_web.py` 网页截图取证 107 行）+ 5 个学生 harness 适配脚本（omp/pi/Codex/Claude Code/opencode）。流程：强模型（教师，Claude Code/Codex）在一场好会话后，把会话蒸馏成一份给指定学生（harness + 开源权重模型）的 Skill；学生在 tmux 里从干净起始状态、用原提示词 + 该 Skill 重跑，每版跑 3 次试验，教师逐项对照验收清单找「第一个分歧点」改 Skill，再跑下一轮，直到 3 次全 match 或 8 轮/连续 3 轮无改进为止，最终由用户拍板 pass/fail。硬规则：Skill 里不许塞参考答案成品或生成成品的脚本（短片段 ≤约 40 行须说明理由）；检查脚本必须先在参考结果上跑通；学生自报「已验证」不算证据，教师要亲自跑。
+- **适用场景**：ao 的本地路线直接对口——「云端强模型做对一次、本地 lfm2.5:24b 以后照着做」正是它解决的问题：小说引擎的章节分析、信息抽取这类高频任务，先用强模型跑出参考会话，再蒸馏成学生 Skill 让本地模型复现，等于给本地模型配了一套带验收门禁的作业指导书。与已收录第 58 项 microsoft/SkillOpt 互补：SkillOpt 是优化器自动改 Skill + 留出集门禁，这项是教师模型改 Skill + 学生实跑试验门禁；与第 52 项同作者的 inference-optimisation-skill 是同一家的另一条线（那项管推理服务调优，这项管能力迁移）。注意学生适配器里只有 omp 实测过、Codex 作学生需自备 provider，Claude Code 作学生要走 Anthropic 兼容端点——ao 本地 Ollama 作学生走哪条适配器需先验证，标待验证。
+- **来源**：https://github.com/sybil-solutions/skill-distill（公开仓库）
+- **热度/更新**：1,373 stars、135 forks（2026-12-08 GitHub API 核验），2026-11-21 创建，最近推送 2026-11-21，未归档。注：建库当天即达千星量级且此后无推送，按年轻项目对待；README 提到的 `examples/` 目录在当前 tree 里不存在（2026-12-08 核验），成品示例暂缺。
+- **许可证**：MIT（LICENSE 文件原文核验：Copyright (c) 2026 Sybil Solutions）。
+- **安装方法**：`git clone` 后把 `skills/skill-distill` 软链进教师的 skills 目录（Claude Code 为 `~/.claude/skills/`，Codex 为 `~/.agents/skills/`）。只收集不安装。
+- **依赖**：tmux、git、Python 3.10+，以及已装好并指向目标模型的学生 harness；网页类任务另需 Playwright + Pillow + Chromium。
+- **安全注意**：只收集不安装。已通读主 SKILL.md 全文（2026-12-08 核验，208 行）：纯工作流指令，无恶意代码、无凭证索取，并明确要求交付前检查 Skill 不含密钥/私有主机名/个人数据、原始会话日志留在 gitignore 的 `runs/` 里不提交不发布。但注意三点：① 它不是纯 markdown——`distill.py` 会用 shell 执行检查脚本与学生 harness 命令、`capture_web.py` 会起本地服务并驱动无头 Chromium，取用前先读这三个脚本再跑；② `extract_session.py` 读取本地 Claude Code/Codex 会话日志（会剔除系统与 AGENTS.md 文本），会话里若有敏感内容，蒸馏产物与 `runs/` 目录都要按敏感文件对待，别同步到别处；③ 适配脚本靠环境变量传学生模型的鉴权（如 `ANTHROPIC_AUTH_TOKEN`），真要用时只给学生端点所需的最小权限，别把主力账号的 token 塞进试验环境。
