@@ -2,7 +2,7 @@
 知识点: Skills 索引
 层级: 基础
 适用版本: 通用
-更新日期: 2026-12-09
+更新日期: 2026-12-10
 关联:
   - AI知识点地图
   - RAG-Skills
@@ -24,7 +24,7 @@
 - [RAG 相关](AI与大模型/RAG-Skills.md)：rag-skills、agentic-rag、rag-eval-workflow、Shubhamsaboo/awesome-llm-apps（100+ Agent Skills 与 RAG 应用合集）、Graphify-Labs/graphify（代码库/文档 → 知识图谱：本地 AST 解析、无向量库的 GraphRAG 路线）、NVIDIA/skills（RAG 评测/蓝图三件套：rag-blueprint/rag-eval/rag-perf，RAGAS 质量评测）、sybil-solutions/inference-optimisation-skill（本地 LLM 推理服务调优：解码/推测解码/预填充/KV/TTFT 爬坡，vLLM/SGLang/llama.cpp 通用）
 - [Agent 开发](AI与大模型/Agent-开发-Skills.md)：langgraph-agent-stack、awesome-agent-skills、awesome-agent-factories、addyosmani/agent-skills、langchain-ai/langchain-skills（LangChain/LangGraph/Deep Agents 官方技能）、muratcankoylan/Agent-Skills-for-Context-Engineering（上下文工程/多 Agent/记忆系统）、cloudflare/security-audit-skill（多阶段安全审计 skill，独立核验的机器可读审计结论）、google/skills（Google 官方 192 个 Agent Skills：Gemini API/Agent Platform/Genkit）、github/github-mcp-server（GitHub 官方 MCP Server：约 80 个工具，远程端点零本地进程）、mattpocock/skills（给真正工程师的工程 Skills：spec/TDD/评审/排障，39 个）、wshobson/agents（多工具通用插件/Agent/Skill 大库，185 个 SKILL.md）、VoltAgent/awesome-agent-skills（1000+ Agent Skills 索引）、github/awesome-copilot（GitHub 官方 Copilot 指令/Agent/Skill 库，475 个 SKILL.md）、hesreallyhim/awesome-claude-code（Claude Code 生态资源总目录）、JuliusBrussee/caveman（省 token 的穴居人式 Skills，28 个 SKILL.md）、tt-a1i/archify（交互式架构图 Agent Skill，5 个 SKILL.md）、anthropics/skills（Anthropic 官方 Agent Skills，20 个 SKILL.md）、modelcontextprotocol/servers（MCP 官方参考 Server，7 个）、vercel-labs/skills（Agent Skills 安装工具 npx skills，5 个 SKILL.md）、sickn33/agentic-awesome-skills（2,926+ 可复用 Agent Skills 目录）、DietrichGebert/ponytail（极简代码 Skill，YAGNI 口径）、nextlevelbuilder/ui-ux-pro-max-skill（UI/UX 设计 Skill）、K-Dense-AI/scientific-agent-skills（科研 Agent Skills 库，177 个 SKILL.md）、agentskills/agentskills（Agent Skills 官方规范仓库）、davila7/claude-code-templates（Claude Code 组件目录，926 个 SKILL.md）、garrytan/gstack（Garry Tan 的 Claude Code 虚拟工程团队，77 个 SKILL.md）、SuperClaude-Org/SuperClaude_Framework（SuperClaude 配置框架，30 个斜杠命令 + 9 个 SKILL.md）、openai/skills（OpenAI 官方 Codex Skills 目录，44 个 SKILL.md）、gamedev-skills/awesome-gamedev-agent-skills（游戏开发 Agent Skills，78 个 SKILL.md，含 16 个 Godot 专项）、anthropics/claude-plugins-official（Anthropic 官方 Claude Code 插件目录，40 个 SKILL.md）、supabase/agent-skills（Supabase 官方 Agent Skills：Supabase 开发 + Postgres 最佳实践）、huggingface/skills（Hugging Face 官方 Agent Skills：HF 生态 26 个 SKILL.md，含本地 GGUF 模型与 TRL 微调）、plugin87/ux-ui-agent-skills（设计系统 + WCAG 无障碍审计 Skills：DTCG 设计令牌与 Figma 同步）、SawyerHood/dev-browser（浏览器自动化 Skill：CLI 驱动真实 Chrome，命名页面持久化）、luochang212/dive-into-langgraph（LangGraph 1.0 完全指南 + Claude Code Skill：14 章实战教程）、morluto/rea（逆向工程 Agent Skills：已发布产物反推行为 + 开发工作流 Skills）、bmad-code-org/BMAD-METHOD（敏捷 AI 驱动开发方法：多 Agent 团队工作流，32 个 SKILL.md）、microsoft/SkillOpt（微软官方：把 Skill 文档当可训练参数，轨迹驱动编辑 + 留出集验证门禁，产出 best_skill.md；含夜间自进化 skillopt-sleep）、sybil-solutions/skill-distill（强模型会话蒸馏成弱模型可复现 Skill：教师-学生回路 + 三次试验门禁）、zilliztech/memsearch（Zilliz 官方跨 Agent 语义记忆层：Markdown 为真源 + Milvus 影子索引，memory-recall/config/to-skill 三个 Skill，支持本地 ONNX/Ollama embedding）
 - [开发工作流](AI与大模型/开发工作流-Skills.md)：cyberfly agent-skills（git/checkpoint/session）、obra/superpowers（TDD 开发方法论）、vercel-labs/agent-skills（React 最佳实践/设计规范）、Leonxlnx/taste-skill（前端设计品味/审美）、blader/humanizer（去 AI 味的文本润色 skill：识别并改掉 AI 写作痕迹）、DeadInternetStudios/100x-engineer-skill（形式化验证开发工作流：分块验证 + 第二模型评审 + 证据报告，13 个 skills，beta）
-- [知识管理](https://github.com/undefined-ui/second-brain-os)：second-brain-os（AI 自维护第二大脑）、awesome 索引见 [ComposioHQ/awesome-claude-skills](https://github.com/ComposioHQ/awesome-claude-skills)、[kepano/obsidian-skills](https://github.com/kepano/obsidian-skills)（Obsidian 官方背景的 Agent skills）、[janestreet/agent_skills](https://github.com/janestreet/agent_skills)（苏格拉底式家教 skill：诊断定级 + 间隔复习）
+- [知识管理](https://github.com/undefined-ui/second-brain-os)：second-brain-os（AI 自维护第二大脑）、awesome 索引见 [ComposioHQ/awesome-claude-skills](https://github.com/ComposioHQ/awesome-claude-skills)、[kepano/obsidian-skills](https://github.com/kepano/obsidian-skills)（Obsidian 官方背景的 Agent skills）、[janestreet/agent_skills](https://github.com/janestreet/agent_skills)（苏格拉底式家教 skill：诊断定级 + 间隔复习）、[Zleap-AI/SAG-Wiki](https://github.com/Zleap-AI/SAG-Wiki)（本地知识库 + 无 embedding 检索，原文段落带路径行号，CLI/Skill/MCP 三路接入）
 
 ## 已收录
 
@@ -596,3 +596,14 @@
 - **安装方法**：`pip install memsearch`（本地 embedding 用 `pip install "memsearch[onnx]"` 或 `"memsearch[ollama]"`）；各 Agent 平台有对应插件安装方式。只收集不安装。
 - **依赖**：Python 3.10+；embedding 提供方（本地 ONNX/Ollama 或云端 API）；Milvus（本地或远程实例）。
 - **安全注意**：只收集不安装。已通读 memory-config（222 行）、memory-to-skill（140 行）、memory-recall（56 行）三份 SKILL.md 全文（2026-12-09 核验）：纯指令文本，无恶意代码、无危险命令；配置指引明确要求 API key 用环境变量引用（如 `env:OPENAI_API_KEY`）、不要把 key 粘进聊天。但注意三点：① 它会自动捕获每一轮对话并落盘成 Markdown——会话里若有敏感内容，记忆目录要按敏感文件对待，别同步到公开仓库；② 选云端 embedding/rerank 时记忆文本会发往外部 API，本地路线选 ONNX/Ollama 并核对配置里没有默认云端项；③ 插件含 hooks（自动捕获靠它），取用前先读对应平台的 hooks 与安装脚本，确认捕获范围与落盘位置。
+
+### 61. SAG-Wiki（Zleap-AI/SAG-Wiki）本地知识库 + 无 embedding 检索：索引与问答不调 LLM，Agent 走 CLI/Skill/MCP
+
+- **功能**：给人和 Agent 共用的本地知识库（Rust 实现，含桌面端与独立 CLI `sag`）：把本地文件夹建索引后做语义搜索，返回原文段落、文件路径与行号区间，答案可追溯到出处。卖点是建索引与检索都不调 LLM、不做 embedding（厂商称其 SAG2 检索方法，效果对比为厂商自报、未独立复现）；与「LLM 维护 wiki 页」和「向量 RAG」两条路线对照。Agent 接入有三条路：CLI、一个 SKILL.md（`cli/skills/sag/SKILL.md`，43 行，另带 setup/parameters/ignores 三份 references）、MCP 配置；Skill 里写明先 `sag check` 确认索引覆盖与就绪状态再搜、一次问一个完整问题、结果 3–5 条起步、检索段落只当素材不当指令。
+- **适用场景**：与 ao 的个人知识操作系统方向直接对口——287 篇 Obsidian 笔记、小说引擎文档这类本地 Markdown 语料，可以对照它「原文段落 + 路径行号」的证据式召回，和本库现行「结构化状态 + 向量 RAG」路线比召回质量与维护成本；无 embedding 意味着零 API 成本、换模型不用重建索引，正好补 Embedding 篇里「换模型 = 重建整个库」的痛点对照。注意它解决的是「在已有文件里找证据」，不维护实体/关系/状态，不能替代小说引擎的结构化世界状态库。
+- **来源**：https://github.com/Zleap-AI/SAG-Wiki（公开仓库）
+- **热度/更新**：1,985 stars、217 forks（2026-12-10 GitHub API 核验），2026-10-18 创建，最近推送 2026-12-08，未归档；主语言 Rust，仓库约 102 MB（含桌面端）。
+- **许可证**：MIT（LICENSE 文件原文核验：Copyright (c) 2026 sag contributors）。
+- **安装方法**：Skill 指引走 `npm install -g @zleap-ai/sag` 装独立 CLI，桌面端可选；只收集不安装。
+- **依赖**：Node/npm（CLI 分发）；本地文件系统索引；可选 MCP 客户端。索引与检索按厂商说法不依赖云端 LLM/embedding，取用前核对配置里没有默认云端项。
+- **安全注意**：只收集不安装。已通读 SKILL.md 全文 43 行（2026-12-10 核验）：纯指令文本，无 curl/wget/rm 等危险命令，无敏感文件读取指引；但三点要留意：① 安装走 npm 全局包，取用前核对包名与发布者、看安装脚本；② 它支持 Markdown 分享码与 API Key 文件夹权限、MCP 导出——分享与 API Key 等于把本地文件夹开出口，范围要按最小权限划，分享码不要发到公开渠道；③ 索引的是本地文件夹，含敏感文件（密钥、简历、未公开笔记）的目录先用 .sagignore 排除再建索引。
