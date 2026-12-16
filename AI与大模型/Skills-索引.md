@@ -673,3 +673,14 @@
 - **安装方法**：Claude Code 走 `/plugin marketplace add beginwithu/agent-skills` 后装预设包，或 clone 后用 install.sh 逐个装；只收集不安装。
 - **依赖**：兼容 Agent Skills 格式的 Agent 工具；带脚本的技能另需其脚本的运行时，目录页有标注。
 - **安全注意**：只收集不安装。聚合仓的静态安全检查是厂商流水线、不是安全保证，1149 个技能不可能逐个人工通读；取用任一条仍按本库口径通读 SKILL.md 原文，带可执行脚本的先审脚本再决定，社区档来源默认不可信。预设包一次装 4 到 6 个技能，装前逐个看清包含什么，不要整包盲装。
+
+### 68. skills（microsoft/skills）微软官方 Agent Skills：Azure SDK 与 Microsoft AI Foundry 的技能、自定义 Agent 与 MCP 配置
+
+- **功能**：微软官方仓库，为使用 Azure SDK 与 Microsoft AI Foundry 的 AI 编码助手提供 Skills、custom agents、AGENTS.md 模板与 MCP 配置，README 称共 175 个技能并提供 Skill Explorer 网页浏览与一键安装；仓库带 Evals & Tests 与 Copilot SDK Tests 两条 CI 工作流，官方自述仍在活跃开发中（Work in Progress）。
+- **适用场景**：ao 的主线是本地 Ollama 零 API 成本，Azure/Foundry 云端路线与之冲突，本项价值主要在对照官方大厂如何组织技能目录、AGENTS.md 模板与技能评测 CI，可借鉴其评测门禁口径校准本库 Skills 收录与小说引擎的 Agent 工程规范；真要碰 Azure SDK 时再逐项取用。
+- **来源**：https://github.com/microsoft/skills（公开仓库，微软官方）
+- **热度/更新**：3345 stars、393 forks（2026-12-16 GitHub API 核验），2026-01-16 创建，最近推送 2026-12-15，未归档；主语言 TypeScript，仓库约 23 MB。
+- **许可证**：MIT（GitHub API 许可字段核验）。
+- **安装方法**：README 指引 `npx skills add microsoft/skills` 按向导选装，或手动 clone 后复制单个技能；只收集不安装。
+- **依赖**：兼容 Agent Skills 格式的编码助手；技能内容面向 Azure SDK 与 Foundry，实际使用需 Azure 账号与云端服务。
+- **安全注意**：只收集不安装。官方仓库可信度高，但技能会引导 Agent 调用 Azure 云端 API 与 MCP 配置，含小说引擎或知识库私有上下文的任务不要走这条云端路线；175 个技能未逐项通读，取用任一条前先读其 SKILL.md 原文，涉及凭据与连接字符串的示例一律换成本地占位、不得把真实密钥写进技能文件。
