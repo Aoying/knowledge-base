@@ -2,7 +2,7 @@
 知识点: Set集合基础
 层级: 基础
 适用版本: Java 8+
-更新日期: 2026-11-16
+更新日期: 2026-12-16
 关联:
   - HashMap
   - TreeMap与红黑树
@@ -158,14 +158,100 @@ flowchart TD
 【冷知识】`Set` 接口是 JDK 1.2（1998 年）随集合框架一起进 JDK 的：Java 1.0/1.1 时代只有 `Vector`、`Hashtable` 这些遗留类，没有统一的集合接口；JDK 1.2 由 Joshua Bloch 主导的集合框架一次性带来了 `Collection`、`Set`、`List`、`Map` 和 `HashSet`、`TreeSet` 等实现。`EnumSet`、`CopyOnWriteArraySet`、`Set.of` 都是后来才补上的——Set 的核心语义二十多年没变，变的是实现和构造方式。
 
 【冷知识】`HashSet` 只是 `HashMap` 的一层薄壳，`TreeSet` 也只是 `TreeMap` 的薄壳：`HashSet` 内部就是一个 `HashMap`，元素当 key、value 是同一个固定的占位对象；`TreeSet` 内部就是一个 `TreeMap`，排序、范围操作全是 `NavigableMap` 的能力透传。这也是为什么 `HashSet` 的遍历顺序、扩容行为和 `HashMap` 一模一样——理解了 `HashMap`，`HashSet` 就只剩“value 被藏起来了”这一个差别。
+- 【小技巧】估判重表内存时用“每元素约 37 字节结构开销 + 元素本身”快速心算：100 万个 `Long` ID 的 `HashSet` 约 61 MB 量级，若堆预算吃紧，先考虑原始类型集合库（如 fastutil 的 `LongOpenHashSet`）或布隆过滤器预判，而不是调小负载因子硬撑。
 
-## 6. 面试与自测
+## 6. 定量与三层深化：契约细节、内存账与去重选型（2026-12-16）
+
+> 来源：JDK 17 `java.util` 源码与 API 文档（`HashMap`、`TreeMap`、`EnumSet`、`Set`）及本篇原文口径；内存数字为下文假设下的估算，非实测。整理日期：2026-12-16。
+
+### ① 基础知识补充
+
+- `equals` 完整契约不止一条：自反、对称、传递、一致（字段不变时多次调用结果不变），且 `x.equals(null)` 必须为 `false`。子类新增字段又重写 `equals` 最容易破坏对称性，这类类型优先用组合或 `record`，不要靠继承扩展相等语义。
+- `hashCode` 的一致性只要求同一次运行内、参与比较的字段不变时结果不变，不要求跨 JVM 启动稳定；因此不能把 `hashCode` 当持久化 ID 或分片键落库，重启后同一字符串之外的对象哈希可能变化（`String.hashCode` 有规范定义，属例外）。
+- `Set` 自身也有相等定义：两个 `Set` 只要元素个数相同且互相包含即 `equals`，与实现类和遍历顺序无关；`Set.hashCode()` 定义为各元素 `hashCode` 之和。于是 `new HashSet<>(List.of(1,2)).equals(Set.of(2,1))` 为 `true`，拿 Set 当 Map 的 key 时也要意识到它整体参与哈希。
+- 不可变 Set 有两个入口：`Set.of(...)`（Java 9，重复或 `null` 直接抛异常）与 `Set.copyOf(collection)`（Java 10，先去重再拷贝，含 `null` 抛 `NullPointerException`）。已有集合要冻结用 `copyOf`，手写常量用 `of`；两者都不允许后续增删。
+- `EnumSet` 内部按枚举个数分两种实现：不超过 64 个常量用单个 `long` 的 `RegularEnumSet`，超过 64 个用 `long[]` 的 `JumboEnumSet`；调用方无感，但这解释了它为什么没有公开构造器——工厂要按枚举类大小选实现。
+- `BitSet` 不是 `Set`：它不实现 `Collection`，装的是非负 `int` 下标的位，适合“稠密整数集合/标记位”场景（如已处理的用户序号），不能装任意对象；与 `EnumSet` 的区别是下标无类型约束、也没有枚举语义。
+- `TreeSet` 的导航方法常被漏用：`floor/ceiling`（不大于/不小于给定值的最近元素）、`lower/higher`（严格小于/大于）、`pollFirst/pollLast`（取出并删除首尾）。区间、最近匹配、Top-K 淘汰这类需求不必先转 `List` 再二分。
+
+### ② 深化知识
+
+**原理拆解**
+
+- `HashSet.add(e)` 本质是 `map.put(e, PRESENT)`，`PRESENT` 是全类共享的占位对象；判重、扩容、树化全部复用 `HashMap`：默认容量 16、负载因子 0.75，哈希先做扰动 `h ^ (h >>> 16)` 再定位桶，单桶链表长度达树化阈值 8 且表容量不小于 64 时转红黑树，退化阈值 6 时转回链表。细节见 [HashMap](开发语言/Java/集合/HashMap.md)。
+- `TreeSet` 同理是 `TreeMap` 的薄壳，元素当 key；比较次数随树高走，红黑树保证树高为 O(log n)，机制见 [TreeMap与红黑树](开发语言/Java/集合/TreeMap与红黑树.md)。
+- 哈希质量决定下限：`hashCode` 分布均匀时平均 O(1)；若大量元素哈希相同且不可比较，桶内只能链表扫描，单次查找退化为 O(桶内长度)，`add` 返回值仍正确但性能塌陷——正确性靠 `equals` 兜底，性能靠 `hashCode` 分布。
+
+**定量账（假设：64 位 JVM 开压缩指针，引用 4 字节，对象头 12 字节，8 字节对齐）**
+
+| 元素数 n | HashSet 桶容量 | 扩容阈值 | 桶数组字节 | 桶数组/元素 | 容量利用率 | TreeSet 单次比较上限约 | TreeSet 建集比较约 | List.contains 去重比较 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 2,048 | 1,536 | 8,192 | 8.19 B | 48.8% | 10 | 10,000 | 499,500 |
+| 10,000 | 16,384 | 12,288 | 65,536 | 6.55 B | 61.0% | 14 | 140,000 | 49,995,000 |
+| 100,000 | 262,144 | 196,608 | 1,048,576 | 10.49 B | 38.1% | 17 | 1,700,000 | 4,999,950,000 |
+| 1,000,000 | 2,097,152 | 1,572,864 | 8,388,608 | 8.39 B | 47.7% | 20 | 20,000,000 | 499,999,500,000 |
+
+- 每元素节点开销（不含元素对象本身）：`HashMap.Node` 为头 12 + `hash` 4 + key/value/next 三个引用 12 = 28 字节，对齐后 32 字节；再摊桶数组 4 / 0.75 ≈ 5.33 字节，合计约 37.33 字节/元素。元素若是 `Long`（约 24 字节），`HashSet<Long>` 合计约 61.33 字节/元素——判重表装 100 万个 ID，光结构加元素就约 61 MB 量级，估容量时不能只算 ID 本身。
+- `LinkedHashSet` 的节点多 `before/after` 两个引用，节点 40 字节，合计约 45.33 字节/元素，比 `HashSet` 每元素多 8 字节，买的是插入顺序。
+- `TreeSet` 的 `TreeMap.Entry` 为头 12 + key/value/left/right/parent 五个引用 20 + `color` 1 = 33 字节，对齐后 40 字节/元素，无桶数组；代价不在内存而在每次操作约 log n 次比较（见上表）。
+- `EnumSet` 的位向量载荷：不超过 64 个枚举只要 8 字节，200 个枚举也只要 32 字节，与实际装了几个元素无关——这是它与哈希/树实现最本质的内存差。
+- 扩容摊还：从默认容量装到 100,000 个元素，历次扩容按阈值估算共搬移约 196,596 个节点，约 1.966 次/元素；几何级数求和使总搬移量与最终规模同阶，所以平均仍是 O(1)，但单次扩容那一刻是 O(n) 停顿，延迟敏感路径应预先给容量。
+- 去重成本对照：`List.contains` 线性判重是 n(n-1)/2 次比较，n=100,000 时约 50 亿次，实际不可用；换 `HashSet` 是 100,000 次哈希加桶内少量 `equals`。n 在 1,000 以内时两者差距（约 50 万次比较）尚可接受，选型拐点主要看 n 的量级而非写法偏好。
+
+```python
+import math
+
+for n in [1000, 10000, 100000, 1000000]:
+    cap = 16
+    while cap * 0.75 < n:
+        cap *= 2
+    cmp_tree = math.ceil(math.log2(n + 1))
+    print(n, cap, int(cap * 0.75), cap * 4, f"{cap * 4 / n:.2f}",
+          f"{n / cap * 100:.1f}%", cmp_tree, n * cmp_tree, n * (n - 1) // 2)
+
+for name, node, bucket in [("HashSet", 32, 4 / 0.75),
+                           ("LinkedHashSet", 40, 4 / 0.75),
+                           ("TreeSet", 40, 0)]:   # TreeSet 无桶数组
+    print(name, f"{node + bucket:.2f}")
+print("HashSet<Long>", f"{32 + 4 / 0.75 + 24:.2f}")
+
+cap, moved = 16, 0
+while cap * 0.75 < 100000:
+    moved += int(cap * 0.75)
+    cap *= 2
+print("rehash moved", moved, f"{moved / 100000:.3f}")
+
+for k in [64, 200]:
+    print("EnumSet bits bytes", k, math.ceil(k / 64) * 8)
+
+n, p = 1000000, 0.01
+m = -n * math.log(p) / (math.log(2) ** 2)
+print("bloom bits", round(m), "MiB", f"{m / 8 / 1024 / 1024:.3f}",
+      "bits/elem", f"{m / n:.3f}", "k", f"{m / n * math.log(2):.3f}")
+```
+
+**边界条件与反例**
+
+- 反例：`hashCode` 恒返回常量的元素类，`HashSet` 功能完全正确，但所有元素挤在一个桶里，`contains` 退化为线性扫描；单元测试只验正确性测不出这个坑，要靠代码评审或压测暴露。
+- 边界：`HashSet` 允许一个 `null`（哈希按 0 处理），`TreeSet` 无比较器时不允许，`EnumSet`、`Set.of`、`Set.copyOf` 都不允许——迁移实现类时先核对 `null` 口径，否则上线才抛异常。
+- 易错点：用 `Set` 去重后又按原 `List` 下标回查位置，顺序已丢；要“去重且知道首次出现位置”应遍历时用 `LinkedHashSet` 记录或用 `Map<元素, 首次下标>`，不要事后猜。
+
+### ③ 延伸知识
+
+- 与布隆过滤器对比：只需判“可能在/一定不在”且允许误判时，布隆过滤器用位数组换内存。按上式估算，100 万元素、误判率 1% 时约需 9,585,058 位 ≈ 1.143 MiB、每元素 9.585 位、约 7 个哈希函数（k≈6.644 取整）；而 `HashSet<Long>` 同规模约 61 MB 量级。代价是不能删除（计数布隆除外）、不能遍历、误判需回源确认，适合缓存穿透防护、海量 ID 预判重，不适合精确去重。
+- 与 [HashMap](开发语言/Java/集合/HashMap.md) 的衔接：`HashSet` 的一切性能问题先去 `HashMap` 篇查（扰动、扩容、树化）；需要“元素到次数/首次位置”的映射时直接升级为 `Map`，不要用两个 Set 硬凑。
+- 与 [TreeMap与红黑树](开发语言/Java/集合/TreeMap与红黑树.md) 的衔接：`TreeSet` 的范围与导航能力来自 `NavigableMap`；需要按 key 排序又要带 value 时用 `TreeMap`，只要有序集合用 `TreeSet`，不要自己维护“排序 List + HashSet”双结构，两边一致性迟早出问题。
+- 生产实践：大批量判重先估 n 再给初始容量，避免扩容停顿与桶数组浪费（上表 100,000 个元素时利用率只有 38.1%，容量跳变点附近最浪费）；并发判重用 `ConcurrentHashMap.newKeySet()`，不要给 `HashSet` 外包一层粗锁还指望高吞吐。
+- 延伸方向：不可变集合的内部实现（`Set.of` 的探测式哈希表）、`SequencedSet`（Java 21）统一有序集合 API、以及 Roaring Bitmap 对稠密整数集合的压缩表示，可作为后续专题。
+
+## 7. 面试与自测
 
 - `HashSet`、`LinkedHashSet`、`TreeSet` 各自的遍历顺序是什么？分别由什么机制保证？
 - 为什么重写 `equals` 必须重写 `hashCode`？只重写 `equals` 时 `HashSet` 会出什么具体问题？
 - `TreeSet` 是靠 `equals` 去重的吗？比较器返回 0 但 `equals` 为 `false` 的两个对象会怎样？
 - `EnumSet` 为什么比 `HashSet` 快？它有什么使用限制？
 - 自测：写一个可变 `Person` 类（`name` 参与 `equals/hashCode`），先 `add` 进 `HashSet` 再改 `name`，验证 `contains` 与 `remove` 是否还能找到它，并说清原因。
+- 100 万个 `Long` ID 用 `HashSet` 判重，大约占多少内存？如果内存不够，有哪些替代方案，各自代价是什么？
 
 ### 参考答案
 
@@ -174,8 +260,9 @@ flowchart TD
 3. 不是。`TreeSet` 只看比较器：比较器返回 0 即视为相等，`add` 会拒绝加入第二个对象，哪怕它们的 `equals` 并不相等。后果是“比较逻辑定义了去重标准”，比较字段少于相等字段时会出现误去重，修法是比较逻辑与相等逻辑用同一组字段。
 4. `EnumSet` 用位向量表示集合：枚举常量个数固定，一个 `long` 可表示 64 个值，增删查就是位运算，没有哈希计算也没有树操作，所以更快更省。限制是只能装同一枚举类型的常量，不允许 `null`，且只能通过 `EnumSet.of/allOf/noneOf` 等静态工厂创建。
 5. 验证结果：改名后 `contains` 与 `remove` 都找不到该对象。原因是对象进集合时按旧 `name` 的哈希值落桶，改名后哈希值变了，查找按新哈希值去另一个桶找，自然找不到；对象实际还在旧桶里，成了删不掉的脏数据。教训是进 Set 的对象中参与哈希/比较的字段必须不可变。
+6. 按压缩指针估算，每元素节点 32 字节 + 桶数组摊还约 5.33 字节 + `Long` 对象约 24 字节，合计约 61.33 字节/元素，100 万个约 61 MB 量级（另有桶容量跳变带来的利用率波动）。替代方案：原始类型集合（如 fastutil `LongOpenHashSet`）省掉节点与装箱，代价是引入第三方库；布隆过滤器在 1% 误判率下约 1.143 MiB，代价是不能删除、不能遍历、误判要回源确认；落盘/外部存储（如 Redis Set）代价是网络往返与运维成本。选型先问是否允许误判、是否需要删除与遍历，再谈内存。
 
-## 7. 关联知识
+## 8. 关联知识
 
 - `集合框架总览`：全景与选型，本篇是其中 Set 一节的展开。
 - `HashMap`：`HashSet` 底层就是 `HashMap`，哈希约定与扩容细节以该篇为准。
