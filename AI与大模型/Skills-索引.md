@@ -695,3 +695,14 @@
 - **安装方法**：按 README 走各工具插件市场（如 Claude Code 的 `/plugin marketplace add cloudflare/skills`），或只装技能本体；只收集不安装。
 - **依赖**：兼容 Agent Skills/插件格式的编码助手；实际部署需 Cloudflare 账号，插件附带 MCP server 会连接 Cloudflare 云端。
 - **安全注意**：只收集不安装。插件形态会同时装入 MCP server，等于给 Agent 开通调用 Cloudflare 账号资源的通道，取用前先审插件清单与 MCP 配置，API Token 只给最小权限；部署类技能可能执行发布命令，含私有代码与数据的项目先在隔离账号验证，不要直接对生产资源触发。
+
+### 70. agent-skills（redis/agent-skills）Redis 官方 Agent Skills：数据结构、连接、向量检索与语义缓存
+
+- **功能**：Redis 官方技能集，遵循 Agent Skills 格式，README 列出至少 10 个技能：redis-core（数据结构、键命名、内存与 TTL、JSON vs Hash、Streams vs Pub/Sub）、redis-connections（连接池、多路复用、pipeline、客户端缓存、超时与慢命令）、redis-search（FT.CREATE 索引、FT.SEARCH/FT.AGGREGATE/FT.HYBRID、向量相似度 HNSW/FLAT、混合检索与 RAG 流水线）、redis-semantic-cache（LangCache 语义缓存与相似度阈值调优）、redis-clustering、redis-security、redis-observability（INFO、SLOWLOG、MEMORY DOCTOR）、redis-docs-mcp 与 Iris/Agent Memory 相关技能。
+- **适用场景**：与 ao 技术栈直接对口——项目在用 Redis 7/8，redis-core 与 redis-connections 可对照本库 Redis 篇的定量账查漏；redis-search 的向量与混合检索、redis-semantic-cache 的 LLM 语义缓存正对小说引擎 RAG 与本地 Ollama 降本两条线，本地自建 Redis 即可跑，不依赖云端 API。
+- **来源**：https://github.com/redis/agent-skills（公开仓库，Redis 官方）
+- **热度/更新**：180 stars、36 forks（2026-12-16 GitHub API 核验），2026-01-29 创建，最近推送 2026-11-05，未归档；主语言 TypeScript，仓库约 652 KB。star 数不高，收录理由是官方出品且与 ao 的 Redis/RAG 栈精确对口。
+- **许可证**：MIT（GitHub API 许可字段核验）。
+- **安装方法**：按 Agent Skills 格式把所需技能目录放入兼容工具的技能目录；只收集不安装。
+- **依赖**：兼容 Agent Skills 格式的编码助手与自有 Redis 实例；redis-docs-mcp 另连 redis.io 文档 MCP 服务，Iris/Agent Memory 相关技能涉及 Redis 云端产品。
+- **安全注意**：只收集不安装。技能会引导 Agent 对 Redis 执行命令，取用时先在本地测试实例验证，生产 Redis 只给只读或最小权限 ACL；redis-security 技能本身讲认证与命令重命名，可反过来当检查清单。涉及 Iris 云端记忆的技能会把 Agent 记忆发往外部服务，含小说引擎私有上下文时不要启用，本地路线用自建 Redis 替代。
