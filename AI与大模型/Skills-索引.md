@@ -728,3 +728,14 @@
 - **安装方法**：按 README 安装 CLI 或 IDE 插件后对技能目录运行校验；只收集不安装。
 - **依赖**：本地二进制/IDE 插件，不需要云端账号；自动修复会改写文件，启用前先备份。
 - **安全注意**：只收集不安装。自动修复（autofix）会直接修改技能与配置文件，取用时先在副本上跑、看 diff 再决定是否应用；LSP 插件常驻编辑器并读取工作区文件，只对自有仓库启用，不要对含凭据的目录开全量扫描。
+
+### 73. agent-skills（elastic/agent-skills）Elastic 官方 Agent Skills：Elasticsearch 检索与向量搜索的官方技能集
+
+- **功能**：Elastic 官方技能集（仓库描述为 Official Elastic Skills），教编码 Agent 使用 Elastic 生态，方向涵盖 Elasticsearch 索引、查询与向量/混合检索等。具体技能清单未逐项核验，取用前以仓库 README 为准。
+- **适用场景**：本库有 Elasticsearch 篇，ao 的 RAG 路线在 SQLite/Chroma 之外，Elasticsearch 是「结构化检索 + 向量检索」一体化的现成候选；官方技能可对照评估把小说引擎的混合检索迁到 ES 的成本，本地自建 ES 即可验证，不依赖 Elastic Cloud。
+- **来源**：https://github.com/elastic/agent-skills（公开仓库，Elastic 官方）
+- **热度/更新**：619 stars、59 forks（2026-12-16 GitHub API 核验），2026-03-06 创建，最近推送 2026-12-15，未归档；主语言 JavaScript，仓库约 1.5 MB。
+- **许可证**：Apache-2.0（GitHub API 许可字段核验）。
+- **安装方法**：按 Agent Skills 格式把所需技能目录放入兼容工具的技能目录；只收集不安装。
+- **依赖**：兼容 Agent Skills 格式的编码助手与自有 Elasticsearch 实例；若技能指向 Elastic Cloud 则另需云端账号，本地路线用自建实例替代。
+- **安全注意**：只收集不安装。技能会引导 Agent 对 ES 执行索引与查询操作，取用时先连本地测试集群，生产集群只给只读或最小权限账号；删除索引、改 mapping 类操作不可逆，含知识库或小说数据的索引不要直接让 Agent 动手。
