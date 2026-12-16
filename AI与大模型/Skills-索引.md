@@ -684,3 +684,14 @@
 - **安装方法**：README 指引 `npx skills add microsoft/skills` 按向导选装，或手动 clone 后复制单个技能；只收集不安装。
 - **依赖**：兼容 Agent Skills 格式的编码助手；技能内容面向 Azure SDK 与 Foundry，实际使用需 Azure 账号与云端服务。
 - **安全注意**：只收集不安装。官方仓库可信度高，但技能会引导 Agent 调用 Azure 云端 API 与 MCP 配置，含小说引擎或知识库私有上下文的任务不要走这条云端路线；175 个技能未逐项通读，取用任一条前先读其 SKILL.md 原文，涉及凭据与连接字符串的示例一律换成本地占位、不得把真实密钥写进技能文件。
+
+### 69. skills（cloudflare/skills）Cloudflare 官方 Agent Skills：在 Cloudflare 平台上构建应用的技能与 MCP 插件
+
+- **功能**：Cloudflare 官方技能集，教 Agent 在 Cloudflare、Workers、Agents SDK 与整个 Cloudflare Developer Platform 上构建应用；以插件形式分发，支持 Codex、Claude Code、VS Code/Copilot、Cursor 等工具的插件市场安装，插件同时带 Cloudflare MCP server，只支持 Agent Skills 标准的工具可单独装技能。
+- **适用场景**：ao 有免费云电脑与零成本部署的长期兴趣，Workers/Agents SDK 是边缘部署与 Agent 托管的一条现成路线，可对照其技能组织方式评估「小说引擎或知识库工具上边缘」的可行性；但本地 Ollama 主线不变，Cloudflare 属云端备选，不作为默认方案。
+- **来源**：https://github.com/cloudflare/skills（公开仓库，Cloudflare 官方）
+- **热度/更新**：3684 stars、390 forks（2026-12-16 GitHub API 核验），2025-12-10 创建，最近推送 2026-12-15，未归档；主语言 Shell，仓库约 2 MB。
+- **许可证**：Apache-2.0（GitHub API 许可字段核验）。
+- **安装方法**：按 README 走各工具插件市场（如 Claude Code 的 `/plugin marketplace add cloudflare/skills`），或只装技能本体；只收集不安装。
+- **依赖**：兼容 Agent Skills/插件格式的编码助手；实际部署需 Cloudflare 账号，插件附带 MCP server 会连接 Cloudflare 云端。
+- **安全注意**：只收集不安装。插件形态会同时装入 MCP server，等于给 Agent 开通调用 Cloudflare 账号资源的通道，取用前先审插件清单与 MCP 配置，API Token 只给最小权限；部署类技能可能执行发布命令，含私有代码与数据的项目先在隔离账号验证，不要直接对生产资源触发。
