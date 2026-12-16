@@ -662,3 +662,14 @@
 - **安装方法**：按 README 指引以技能包形式引入兼容 Agent Skills 规范的工具；只收集不安装。
 - **依赖**：兼容 Agent Skills 规范的 Agent 工具；技能内容涉及 LangGraph/LangChain/LangSmith 的 Python 生态，LangSmith 部分另需其云端账号。
 - **安全注意**：只收集不安装。已通读 langgraph-state-management 全文 389 行并扫风险关键词（2026-12-15 核验）：以状态模式、reducer 与 checkpointer 配置说明为主，无危险命令、无敏感文件读取、无外发请求指引（唯一 eval 命中是 retrieval 一词）。取用时注意两点：① LangSmith 相关技能会把 trace 发往云端，含小说引擎私有上下文的调试不要走这条路；② 技能里的代码示例默认云端模型端点，本地取用时换成 Ollama 的 OpenAI 兼容端点再跑。
+
+### 67. agent-skills（beginwithu/agent-skills）1149 个可安装 SKILL.md 的聚合目录：许可与安全门禁、分级来源、预设安装
+
+- **功能**：SKILL.md 聚合目录而非单一技能集：从 38 个 MIT 与 Apache-2.0 仓库收集 1149 个可安装技能（另加 1 个本地技能），每个技能过自动化静态安全检查与许可检查，标注 official / curated / community 三档来源，manifest.json 与 SOURCES.md 钉住上游 commit SHA 与同步日期；目录页与 CATALOG.md 列出每个技能的档位、SKILL.md 大小（行数与 KiB）与是否带可执行脚本。安装走预设包（4 到 6 个技能一组）或逐个安装，避免整仓塞爆 Agent 上下文，兼容 Claude Code、Codex、Cursor、Gemini CLI、Antigravity 等遵循 Agent Skills 格式的工具。
+- **适用场景**：与本库 Skills 索引同构但规模差三个数量级——本库是每晚人工核验收录到第 67 项，它是自动化门禁加分级目录的工业版；可对照其三档来源与「带脚本与否」的目录字段，校准本库收录口径。找现成技能时先按档位过滤 official 与 curated，再逐项通读原文，社区档按不可信处理。本地路线友好：技能本体是 SKILL.md 文本，不依赖云端服务。
+- **来源**：https://github.com/beginwithu/agent-skills（公开仓库）
+- **热度/更新**：2026-12-01 创建，最近更新 2026-12-08 前后（2026-12-16 搜索核验）；仓库本身 MIT 许可。新建聚合仓，收录理由是门禁与分级口径可对照，而非热度。
+- **许可证**：仓库 MIT；仓内每个第三方技能保留其上游 MIT 或 Apache-2.0 许可文件，同步与 CI 自动检查——取用任一技能时看该技能的上游许可，不能只看仓库许可。
+- **安装方法**：Claude Code 走 `/plugin marketplace add beginwithu/agent-skills` 后装预设包，或 clone 后用 install.sh 逐个装；只收集不安装。
+- **依赖**：兼容 Agent Skills 格式的 Agent 工具；带脚本的技能另需其脚本的运行时，目录页有标注。
+- **安全注意**：只收集不安装。聚合仓的静态安全检查是厂商流水线、不是安全保证，1149 个技能不可能逐个人工通读；取用任一条仍按本库口径通读 SKILL.md 原文，带可执行脚本的先审脚本再决定，社区档来源默认不可信。预设包一次装 4 到 6 个技能，装前逐个看清包含什么，不要整包盲装。
