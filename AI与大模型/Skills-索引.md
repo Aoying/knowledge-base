@@ -750,3 +750,14 @@
 - **安装方法**：按 Agent Skills 格式把所需技能目录放入兼容工具的技能目录；只收集不安装。
 - **依赖**：兼容 Agent Skills 格式的编码助手与自有 MongoDB 实例；涉及 Atlas 的技能另需云端账号。
 - **安全注意**：只收集不安装。技能会引导 Agent 连接数据库执行操作，连接字符串含凭据，示例一律换本地占位、不得把真实连接串写进技能文件或提交进仓库；取用时先连本地实例，生产库最小权限。
+
+### 75. agent-skills（weaviate/agent-skills）Weaviate 官方 Agent Skills：向量数据库与 RAG 应用的官方技能集
+
+- **功能**：Weaviate 官方技能集（仓库描述为 Agent Skills to empower developers building AI applications with Weaviate），教编码 Agent 用 Weaviate 向量数据库构建 AI 应用，方向涵盖向量检索与 RAG。具体技能清单未逐项核验，取用前以仓库 README 为准。
+- **适用场景**：与小说引擎 RAG 原型直接相关——ao 已有 Chroma 双路原型，Weaviate 是带混合检索（向量+BM25）的另一条现成路线，官方技能可对照评估换向量库的收益与迁移成本；本地自建 Weaviate 可跑，配合本地 Ollama embedding 零 API 成本。
+- **来源**：https://github.com/weaviate/agent-skills（公开仓库，Weaviate 官方）
+- **热度/更新**：107 stars、22 forks（2026-12-16 GitHub API 核验），2026-02-05 创建，最近推送 2026-12-03，未归档；主语言 Python，仓库约 405 KB。star 数不高，收录理由是官方出品且与 ao 的 RAG 选型直接相关。
+- **许可证**：BSD-3-Clause（GitHub API 许可字段核验）。
+- **安装方法**：按 Agent Skills 格式把所需技能目录放入兼容工具的技能目录；只收集不安装。
+- **依赖**：兼容 Agent Skills 格式的编码助手与自有 Weaviate 实例；若技能默认调用云端 embedding/生成模型，本地取用时换成 Ollama 的 OpenAI 兼容端点。
+- **安全注意**：只收集不安装。技能示例可能默认把文档发往云端向量化服务，含小说引擎私有文本时先核对 embedding 端点指向本地；取用时先连本地 Weaviate 实例验证，API Key 只给最小权限、不写进技能文件。
