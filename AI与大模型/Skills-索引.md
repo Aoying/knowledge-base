@@ -739,3 +739,14 @@
 - **安装方法**：按 Agent Skills 格式把所需技能目录放入兼容工具的技能目录；只收集不安装。
 - **依赖**：兼容 Agent Skills 格式的编码助手与自有 Elasticsearch 实例；若技能指向 Elastic Cloud 则另需云端账号，本地路线用自建实例替代。
 - **安全注意**：只收集不安装。技能会引导 Agent 对 ES 执行索引与查询操作，取用时先连本地测试集群，生产集群只给只读或最小权限账号；删除索引、改 mapping 类操作不可逆，含知识库或小说数据的索引不要直接让 Agent 动手。
+
+### 74. agent-skills（mongodb/agent-skills）MongoDB 官方 Agent Skills：用编码 Agent 建 MongoDB 应用的官方技能集
+
+- **功能**：MongoDB 官方技能集（仓库描述为 Use the official MongoDB Skills with your favorite coding agent to build faster），教编码 Agent 按官方最佳实践使用 MongoDB。具体技能清单未逐项核验，取用前以仓库 README 为准。
+- **适用场景**：ao 主线是 MySQL/OceanBase/SQLite，MongoDB 不是现用栈，本项价值在对照官方如何把「数据建模、索引、聚合」做成技能，以及评估小说引擎实体/状态这类文档型数据若迁到 MongoDB 的取舍；本地自建 MongoDB 即可验证，Atlas 云端路线只作备查。
+- **来源**：https://github.com/mongodb/agent-skills（公开仓库，MongoDB 官方）
+- **热度/更新**：216 stars、49 forks（2026-12-16 GitHub API 核验），2026-02-26 创建，最近推送 2026-12-15，未归档；主语言 TypeScript，仓库约 1.4 MB。
+- **许可证**：Apache-2.0（GitHub API 许可字段核验）。
+- **安装方法**：按 Agent Skills 格式把所需技能目录放入兼容工具的技能目录；只收集不安装。
+- **依赖**：兼容 Agent Skills 格式的编码助手与自有 MongoDB 实例；涉及 Atlas 的技能另需云端账号。
+- **安全注意**：只收集不安装。技能会引导 Agent 连接数据库执行操作，连接字符串含凭据，示例一律换本地占位、不得把真实连接串写进技能文件或提交进仓库；取用时先连本地实例，生产库最小权限。
