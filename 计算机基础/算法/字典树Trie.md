@@ -1065,3 +1065,54 @@ print('节省比例',round(1-7/13,2))
 1. Trie 查词复杂度为什么与词库大小无关？
 
 参考答案：沿字符逐边下行，步数只等于词长，不扫描其他词。
+
+## 深化补充十六（2026-12-22）
+### 基础知识补充
+本节从删除单词的引用计数切入。生活类比像合租退房：公共走廊不能拆，只有专属房间能腾退。存入 app、apple、apply 后删 apple。逐步走：第一步沿 a、p、p、l、e 找到词尾标记先摘掉；第二步从尾部回溯，e 节点无子节点且非词尾可删；第三步 l 节点还连着 apply 的 y 分支，引用未清零停手。每个节点维护经过计数，计数归零才真正回收节点。
+```mermaid
+flowchart TD
+    A[定位词尾] --> B[摘除词尾标记]
+    B --> C[沿路回溯]
+    C --> D{计数归零吗}
+    D -->|是| E[回收节点]
+    D -->|否| F[停手保留]
+```
+### 深化知识
+定量账：删词代价与词长成正比，词长 5 就走 5 步，与词库总量无关；若不回收只摘标记，频繁增删后节点只增不减，10 万次增删平均词长 8 会留下约 80 万个僵尸节点。边界条件：删不存在的词要先确认词尾标记存在，否则误删共享前缀；反例是直接砍掉整条路径，app 与 apply 会被连带删掉。易错点：计数在插入时沿路加一、删除时沿路减一，两边不对称就会误回收。
+```python
+class Node:
+    def __init__(self):
+        self.children = {}
+        self.count = 0
+        self.end = False
+root = Node()
+def insert(word):
+    node = root
+    for ch in word:
+        node = node.children.setdefault(ch, Node())
+        node.count += 1
+    node.end = True
+def delete(word):
+    node = root
+    for ch in word:
+        node = node.children[ch]
+        node.count -= 1
+    node.end = False
+for w in ("app", "apple", "apply"):
+    insert(w)
+delete("apple")
+node = root
+for ch in "app":
+    node = node.children[ch]
+print(node.count, sorted(node.children.keys()))
+```
+复算输出 app 节点计数 2、子节点只剩 l 分支方向，说明共享前缀保留。
+### 延伸知识
+- [字符串算法](计算机基础/算法/字符串算法.md)：前缀匹配的其他实现对比。
+- [数据结构与算法](计算机基础/算法/数据结构与算法.md)：引用计数回收的通用思路。
+### 小技巧与冷知识
+- 只摘标记的懒删除适合删少查多的词库，定期重建一次清僵尸节点。
+- 计数顺带能答前缀下有多少词，删除与统计共用同一份账。
+### 面试与自测
+问题：Trie 删除单词为什么不能直接砍掉整条路径？
+**参考答案：** 路径被共享前缀的其他词共用，砍掉会连带删除它们；应摘词尾标记并沿路减引用计数，只回收计数归零的节点。
