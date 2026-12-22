@@ -293,3 +293,33 @@ print('堆转储GB约',8)
 1. CPU 飙高如何定位到代码行？
 
 参考答案：top 找高耗进程与线程，线程号转十六进制，在线程转储中匹配 nid，看栈顶方法即热点。
+
+## 深化补充二（2026-12-22）
+### 基础知识补充
+本节从死锁定位切入。生活类比像窄巷里两辆车迎面堵住：甲占着左半边等右半边，乙正好相反，谁都不退。逐步排查：第一步用 jstack 抓线程转储，工具会直接报 Found one Java-level deadlock 并列出环；第二步看每个线程已持有的锁与等待的锁，确认成环；第三步回到代码找加锁顺序不一致的两处。转账场景最典型：甲转乙先锁甲账户再锁乙账户，乙转甲顺序相反，并发下必死锁。
+```mermaid
+flowchart TD
+    A[抓线程转储] --> B[找等待成环]
+    B[找等待成环] --> C[核对持锁与等锁]
+    C[核对持锁与等锁] --> D[回代码统一锁序]
+```
+### 深化知识
+定量账：死锁线程不耗 CPU，表现为接口超时而 CPU 不高，与死循环正好相反，这是分诊关键。边界：synchronized 死锁 jstack 能报，ReentrantLock 死锁靠其 ownable synchronizers 信息也能报；但数据库行锁与 JVM 锁跨界等待时，单看一侧看不到全环。易错点：给锁加超时 tryLock 能自愈却可能活锁，两线程反复同时重试；更稳的是全局统一加锁顺序，如按账户 ID 从小到大加锁。
+```python
+holds={'T1':'A','T2':'B'}
+waits={'T1':'B','T2':'A'}
+owner={v:k for k,v in holds.items()}
+cur='T1'; seen=[]
+while cur not in seen:
+    seen.append(cur); cur=owner[waits[cur]]
+print('deadlock cycle:',seen)
+```
+复算输出 deadlock cycle: ['T1', 'T2']，与手算一致。
+### 延伸知识
+- [synchronized与锁](开发语言/Java/并发/synchronized与锁.md)：锁的持有与等待语义。
+- [Java-并发编程](开发语言/Java/并发/Java-并发编程.md)：死锁四条件与预防。
+### 小技巧与冷知识
+- jstack 输出里 waiting to lock 与 locked 两行对照看，环一眼可见。
+### 面试与自测
+问题：死锁与死循环在监控表现上有何区别？
+**参考答案**：死锁线程互相等待不耗 CPU，表现为请求挂起而 CPU 平稳；死循环则 CPU 飙高，线程栈停在同一热点。
