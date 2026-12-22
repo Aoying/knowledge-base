@@ -2,7 +2,7 @@
 知识点: ConcurrentHashMap
 层级: 进阶
 适用版本: JDK 8+
-更新日期: 2026-11-16
+更新日期: 2026-12-22
 关联:
   - HashMap
   - Java-并发编程
@@ -445,3 +445,55 @@ map.put("a", 1);
 - Java-并发编程：CAS、volatile 可见性、synchronized、LongAdder 分散计数思想。
 - Hashtable：全表 synchronized 的老方案，理解它才知道分段锁解决了什么。
 - LongAdder / AtomicLong：计数类需求的专用工具，与 CounterCell 同源思想。
+
+## 深化补充一（2026-12-22）
+
+### 基础知识补充
+
+ConcurrentHashMap 是线程安全的哈希表，Java 8 起用数组加链表或红黑树，锁粒度细到单个桶：读基本无锁靠 volatile 可见性，写时对桶头加 synchronized，空桶插入用 CAS。相比老版分段锁，粒度更细、并发度更高；相比给 HashMap 套同步包装，全表一把锁的串行瓶颈被拆掉。复合操作如先查后放仍需用 putIfAbsent 或 compute 等原子方法，单步线程安全不等于组合安全。
+
+```mermaid
+flowchart TD
+    A[并发读写请求] --> B{操作类型}
+    B -->|读| C[无锁读 volatile 保证可见]
+    B -->|写空桶| D[CAS 放入]
+    B -->|写非空桶| E[锁住桶头修改]
+    E --> F{元素超阈值}
+    F -->|是| G[多线程协助扩容]
+```
+
+### 深化知识
+
+**账一：锁粒度与并发度的账。** 容量 1024 个桶、键散列均匀时，16 个线程同时写撞同一桶的概率很低，近似并行；全表锁则 16 线程串行排队。热点键全部落在同一桶时退化为单锁串行，此时瓶颈在键设计不在容器。扩容时多线程分片协助迁移，单线程扩容的停顿被摊薄。
+
+**账二：size 的近似账。** 计数用分片计数器降低竞争，size 遍历汇总，在高并发写时是近似快照而非精确瞬时值；mappingCount 返回 long 适合大表。依赖 size 做精确业务判断是误用，计数场景应另设原子计数或用 LongAdder。
+
+**反例边界：** 不允许 null 键与 null 值，因为并发下无法区分键不存在与值为 null；迭代器弱一致，不抛并发修改异常但可能看到中间状态。
+
+复算代码（标准库 only）：
+
+```python
+import math
+buckets = 1024; threads = 16
+# 生日问题近似 至少两线程撞同一桶概率
+p = 1 - math.exp(-threads*(threads-1)/(2*buckets))
+print('16线程写1024桶至少一撞概率约', round(p,4))
+print('全表锁串行度', threads, '桶锁近似并行度上限', buckets)
+```
+
+### 延伸知识
+
+- 与[开发语言/Java/集合/HashMap.md](开发语言/Java/集合/HashMap.md)对照：同结构不同并发策略。
+- 与[开发语言/Java/并发/CAS与原子类.md](开发语言/Java/并发/CAS与原子类.md)衔接：空桶插入与计数都靠 CAS。
+- 缓存场景常在此之上加过期与淘汰策略。
+
+### 小技巧与冷知识
+
+- 计数累加用 compute 或 merge 原子完成，别手写查改放。
+- 热点键打散可加盐分片，写后读时再聚合。
+
+### 面试与自测（新增1问）
+
+1. ConcurrentHashMap 如何实现高并发，为什么不允许 null？
+
+参考答案：读无锁靠 volatile，写锁单个桶头、空桶 CAS，扩容多线程协助。null 会让并发下无法区分不存在与值为空，故禁止。
