@@ -329,3 +329,46 @@ print('倍数约',round(n/(2*math.log2(n+1))))
 1. 红黑树为什么能保证对数高度？
 
 参考答案：黑高相等且红不相邻，最长路径至多最短2倍，节点数随高度指数增长。
+
+## 深化补充三（2026-12-22）
+
+### 基础知识补充
+
+本节补 TreeMap 的范围视图与导航。生活案例像按页码排好的档案柜，抽看第 30 到 70 页之前的一段。逐步算：键为 10 到 100 步长 10，subMap(30, 70) 含 30、40、50、60，不含 70，左闭右开；floor(35) 是不超过 35 的最大键 30，ceiling(35) 是不小于 35 的最小键 40。视图是活的：往视图里放 45，原 Map 也多出 45；往视图放范围外的 80 会抛异常。
+
+```mermaid
+flowchart LR
+    A[有序档案柜] --> B[抽看一段] --> C[左闭右开] --> D[视图是活的]
+```
+
+### 深化知识
+
+定量账：定位范围起点是树查找 O(log n)，遍历 k 个键是 O(k)，总成本 O(log n 加 k)；100 万键时 log2 约 20 步定位，取 10 个键约 30 步，而全表扫描是 100 万步。边界条件：视图范围在创建时定死，原 Map 后续增删范围外键不影响视图；迭代中改结构同样触发 fail-fast。易错点：把 subMap 右端当闭区间多算一个；以为视图是拷贝，改视图意外污染原 Map。反例：HashMap 无序，范围查询只能全扫描，这正是选 TreeMap 的理由。
+
+```python
+import bisect
+keys = list(range(10, 101, 10))
+lo = bisect.bisect_left(keys, 30)
+hi = bisect.bisect_left(keys, 70)
+print("subMap 30 to 70", keys[lo:hi])
+print("floor 35", keys[bisect.bisect_right(keys, 35) - 1])
+print("ceiling 35", keys[bisect.bisect_left(keys, 35)])
+import math
+print("locate steps for 1e6", round(math.log2(1000000), 1))
+```
+
+### 延伸知识
+
+- [集合框架总览](开发语言/Java/集合/集合框架总览.md)：有序与无序选型。
+- [二分查找深篇](计算机基础/算法/二分查找深篇.md)：定位边界的同类逻辑。
+
+### 小技巧与冷知识
+
+- subMap 左闭右开，与 substring、subList 口径一致。
+- 视图是活窗口不是拷贝，改动双向可见。
+
+### 面试与自测
+
+问题：TreeMap 范围查询为什么比 HashMap 快？
+
+**参考答案：** 键按序存放在平衡树里，定位起点只需 log n 步，再顺序遍历区间内 k 个键；HashMap 无序，只能全表扫描。
