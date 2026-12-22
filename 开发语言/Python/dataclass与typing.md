@@ -326,3 +326,36 @@ print(p,p==Point(1,2),hash(p)==hash(Point(1,2)))
 1. dataclass的frozen与slots各解决什么问题？
 
 参考答案：frozen让实例不可变且可哈希，slots去掉实例字典省内存，两者常搭配做值对象。
+
+## 深化补充三（2026-12-22）
+### 基础知识补充
+本节从可变默认值陷阱切入：字段默认值写成空列表，所有实例会共享同一份。生活类比像共用一张购物清单：一个人往上加牛奶，所有人的清单都多了牛奶。逐步看错误写法：第一步类字段 tags 默认空列表；第二步创建两个实例，往第一个的 tags 加标签；第三步第二个实例的 tags 也出现该标签，因为默认值对象只创建一次。正确写法用 field 的 default_factory 传 list，每次实例化现造新列表，互不干扰。
+```mermaid
+flowchart TD
+    A[定义字段默认值] --> B{可变类型}
+    B -->|是| C[用 default_factory]
+    B -->|否| D[直接写默认值]
+    C --> E[每实例独立对象]
+    D --> E
+```
+### 深化知识
+定量账：共享列表的 bug 与实例数无关，2 个实例就复现；排查成本却高，因为污染跨实例传播、时序相关。dataclass 直接禁止可变默认值并报错，把运行时坑提前到定义期。边界条件：不可变默认值如数字、字符串、元组可直接写；需要共享状态时应显式用类变量并写清意图。反例：用 None 占位再在 post_init 里赋值也可，但不如 default_factory 声明式清晰。易错点：default_factory 传的是函数本身不要加括号调用，传 list 而非 list()。
+```python
+from dataclasses import dataclass, field
+@dataclass
+class User:
+    tags: list = field(default_factory=list)
+a, b = User(), User()
+a.tags.append('vip')
+print(a.tags, b.tags)
+```
+复算输出 ['vip'] []，与手算一致。
+### 延伸知识
+- [Python-面向对象基础](开发语言/Python/Python-面向对象基础.md)：类属性与实例属性的共享语义。
+- [pydantic](开发语言/Python/pydantic.md)：数据模型校验的另一条路线。
+### 小技巧与冷知识
+- 普通函数的可变默认参数是同一个坑，dataclass 替你拦下了。
+- default_factory 还可传 lambda 定制初始值。
+### 面试与自测
+问题：dataclass 里列表字段为什么必须用 default_factory？
+**参考答案：** 直接写空列表作默认值会让所有实例共享同一对象，一处修改处处可见。default_factory 在每次实例化时调用工厂造新对象，保证实例间独立；dataclass 对可变默认值直接报错。
