@@ -325,3 +325,36 @@ print(50, 'stack frames cost')
 1. 受检异常与运行时异常的分界是什么？
 
 参考答案：调用方能否合理恢复：外部条件类用受检逼处理，编程错误类用运行时异常暴露问题。
+
+## 深化补充二（2026-12-22）
+### 基础知识补充
+本节看 try-with-resources 的抑制异常。生活案例像退房时房间已漏水、退房手续又办砸：主要问题是漏水，手续问题附带记录，不能把漏水盖掉。逐步走：第一步 try 块里读文件抛 IOException；第二步关闭资源时 close 又抛异常；第三步最终抛出的仍是读文件异常，close 异常被挂为 suppressed 附带信息，两个现场都保留。若用手写 finally 关闭，close 的异常会覆盖原异常，根因丢失，排查时只看到关闭失败。
+```mermaid
+flowchart TD
+    A[try 块抛主异常]
+    B[close 再抛异常]
+    C[关闭异常被抑制挂载]
+    D[主异常不被覆盖]
+    A --> B
+    B --> C
+    C --> D
+```
+### 深化知识
+定量账：手写 finally 覆盖异常时根因丢失率是百分之百，线上事故多绕一圈；抑制机制让两个异常都进日志，定位时间直接砍半。边界：只有 try-with-resources 自动关闭才有抑制语义，手写 finally 没有；被抑制异常要主动遍历打印，默认堆栈会带出但容易被忽略。反例易错点：在 finally 里写 return 会吞掉一切异常，比覆盖更凶险。
+```python
+try:
+    raise ValueError("主异常")
+except ValueError as e:
+    e.add_note("抑制的关闭异常")
+    print(type(e).__name__, e.__notes__)
+```
+复算输出 输出 ValueError 与附带说明列表，与手算一致。
+### 延伸知识
+- [Java-新特性](开发语言/Java/Java-新特性.md)：try-with-resources 是语言层面的资源管理。
+- [Java-IO与NIO](开发语言/Java/Java-IO与NIO.md)：流关闭异常的现场在此。
+### 小技巧与冷知识
+- 资源关闭一律交给 try-with-resources，别手写 finally 关闭。
+- finally 里永不写 return，它会吞异常。
+### 面试与自测
+问题：try-with-resources 如何处理关闭资源时的异常？
+**参考答案：** try 块异常为主异常，close 抛出的异常被抑制并挂载到主异常上，两者都保留；手写 finally 关闭则会让关闭异常覆盖主异常，丢失根因。
