@@ -2,7 +2,7 @@
 知识点: dataclass 与 typing
 层级: 基础
 适用版本: Python 3.10+
-更新日期: 2026-11-16
+更新日期: 2026-12-22
 关联:
   - Python
   - pydantic
@@ -230,3 +230,53 @@ ch = from_dict(Chapter, {"id": 3, "title": "重逢", "junk": 1})  # 多余字段
 ## 8. 一句话总结
 
 dict 靠记忆，dataclass + typing 靠工具检查；项目一大，先把核心数据结构从 dict 升级成带注解的 dataclass，收益立竿见影。
+
+## 深化补充一（2026-12-22）
+
+### 基础知识补充
+
+本节讲 frozen 与 slots 的取舍。生活案例：快递面单一旦打印不可改，frozen 数据类正是这种不可变记录，还自动获得哈希可作字典键。逐步看三件事：frozen 让字段赋值报错；slots 去掉实例字典省内存；可变默认值必须用字段工厂每次新建，否则所有实例共享同一列表，改一处全变。
+
+```mermaid
+flowchart TD
+    A[定义数据类] --> B{是否需要不可变}
+    B -->|是| C[冻结并可哈希]
+    B -->|否| D[普通可变类]
+    C --> E[可作字典键与集合元素]
+```
+
+### 深化知识
+
+**定量账：** 普通实例带字典，字段多时每实例多出数百字节；slots 把字段放进固定槽位，百万级实例时内存差可达上百 MB，属性访问也更快。代价是 slots 类不能动态加新属性、多重继承组合受限。是否值得开，先数实例规模：几千个无所谓，几十万起步再开。
+
+**反例边界：** frozen 只冻字段绑定，字段是列表时列表内部仍可改，哈希也会因列表不可哈希而失败；真不可变要连字段类型一起选元组等不可变容器。
+
+复算代码（标准库 only）：
+
+```python
+from dataclasses import dataclass,field
+@dataclass(frozen=True,slots=True)
+class Point:
+    x:int;y:int
+@dataclass
+class Bag:
+    items:list=field(default_factory=list)
+a,b=Bag(),Bag();a.items.append(1)
+print('点可哈希',hash(Point(1,2))==hash(Point(1,2)))
+print('默认列表不共享',b.items==[])
+```
+
+### 延伸知识
+
+- 类型标注的运行时校验路线见[pydantic](开发语言/Python/pydantic.md)，与 dataclass 是校验与轻量的取舍。不可变设计在 Java 侧对照[Java](开发语言/Java/Java.md)的记录类思路。
+
+### 小技巧与冷知识
+
+- 可变默认值一律字段工厂，这是数据类最高频的坑。
+- 需要排序时开启 order 参数，比较按字段定义顺序逐个进行。
+
+### 面试与自测（新增1问）
+
+1. frozen 数据类字段是列表时会有什么问题？
+
+参考答案：冻结只禁止重新绑定字段，列表内部仍可变，且列表不可哈希会让实例哈希失败；应改用元组等不可变容器。
