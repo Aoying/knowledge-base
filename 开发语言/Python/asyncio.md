@@ -304,3 +304,41 @@ print('串行',sum(waits),'并发',max(waits))
 1. 等1、2、3秒的任务并发执行约多久？
 
 参考答案：等待重叠，约3秒，串行则6秒。
+
+## 深化补充三（2026-12-22）
+### 基础知识补充
+本节看取消与超时：协程取消是把异常注入等待点。生活案例像退订订单，取消通知送到正在等待的环节，环节要做收尾再退出。逐步看：第一步任务在 sleep 处等待，超时触发取消，CancelledError 在等待点抛出；第二步任务若捕获异常做清理后重新抛出，取消正常完成；第三步若把异常吞掉继续跑，外层以为已取消、任务却还在，状态全乱。shield 则把关键收尾段保护起来，不被外层取消打断。
+```mermaid
+flowchart TD
+    A[超时触发取消] --> B[异常注入等待点]
+    B[异常注入等待点] --> C[任务清理后重抛]
+    C[任务清理后重抛] --> D[外层确认已取消]
+    D[外层确认已取消] --> E[关键段用 shield 保护]
+```
+### 深化知识
+定量账：取消是协作式的，任务不让出控制权就取消不掉，死循环协程谁也停不了。边界：取消后必须重新抛出 CancelledError，吞掉会破坏超时语义；反例是在 finally 里再 await 长操作，取消被拖住。易错点：wait_for 超时后底层任务被取消并等待其结束，清理慢则超时返回也慢。结构化并发的 TaskGroup 把取消传播做成默认，子任务失败全组取消。
+```python
+import asyncio
+async def worker():
+    try:
+        await asyncio.sleep(0.05)
+        return 'done'
+    except asyncio.CancelledError:
+        raise
+async def main():
+    try:
+        await asyncio.wait_for(worker(), timeout=0.01)
+    except asyncio.TimeoutError:
+        print('cancelled')
+asyncio.run(main())
+```
+复算输出 cancelled，与手算一致。
+### 延伸知识
+- [Python-线程基础](开发语言/Python/Python-线程基础.md)：线程无法强制终止的对照。
+- [Python-多进程与GIL](开发语言/Python/Python-多进程与GIL.md)：进程级终止的代价。
+### 小技巧与冷知识
+- 捕获 CancelledError 做完清理必须重抛。
+- 关键收尾段用 shield 包住。
+### 面试与自测
+问题：asyncio 取消为什么是协作式的？
+**参考答案**：取消通过在协程等待点注入 CancelledError 实现，任务要主动响应并清理；若任务不让出控制权或吞掉异常，取消无法生效，外层只能等待。
