@@ -280,3 +280,49 @@ print('默认列表不共享',b.items==[])
 1. frozen 数据类字段是列表时会有什么问题？
 
 参考答案：冻结只禁止重新绑定字段，列表内部仍可变，且列表不可哈希会让实例哈希失败；应改用元组等不可变容器。
+
+## 深化补充二（2026-12-22）
+
+### 基础知识补充
+
+本节从填表格切入：dataclass像预印好的表格模板，字段与默认值一次定义。生活案例逐步算：第一步，定义点坐标类只需声明x与y两个字段；第二步，自动生成的初始化、相等比较与打印方法省去手写样板；第三步，开启slots后实例不再带字典，100万个实例内存明显下降；第四步，开启frozen后实例不可改且可哈希，能当字典键。类比表格印好格子，填数即可不用每次画表。
+
+```mermaid
+flowchart TD
+    A[声明x与y字段] --> B[自动生成样板方法]
+    B[自动生成样板方法] --> C[slots省内存]
+    C[slots省内存] --> D[frozen可哈希]
+    D[frozen可哈希] --> E[作字典键]
+```
+
+### 深化知识
+
+**定量账：** 普通实例带字典约多占数十字节，百万级实例时slots可省下几十MB量级。**边界：** 可变默认值如列表必须用field工厂生成，否则所有实例共享同一列表。**反例：** 把dataclass当万能容器塞业务逻辑，会退化成贫血模型加一堆方法，职责要分清。
+
+复算代码（标准库 only）：
+
+```python
+from dataclasses import dataclass
+@dataclass(frozen=True,slots=True)
+class Point:
+    x:int
+    y:int
+p=Point(1,2)
+print(p,p==Point(1,2),hash(p)==hash(Point(1,2)))
+```
+
+### 延伸知识
+
+- 与[Python-面向对象基础](开发语言/Python/Python-面向对象基础.md)衔接：类与实例的基础机制。
+- 与[pydantic](开发语言/Python/pydantic.md)衔接：需要运行时校验时的数据模型选择。
+
+### 小技巧与冷知识
+
+- 可变默认值用field的default_factory，别直接写空列表。
+- 值对象优先frozen加slots，安全又省内存。
+
+### 面试与自测（新增1问）
+
+1. dataclass的frozen与slots各解决什么问题？
+
+参考答案：frozen让实例不可变且可哈希，slots去掉实例字典省内存，两者常搭配做值对象。
