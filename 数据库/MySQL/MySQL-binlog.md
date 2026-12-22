@@ -2,7 +2,7 @@
 知识点: MySQL binlog
 层级: 进阶
 适用版本: MySQL 5.7 / 8.x
-更新日期: 2026-11-16
+更新日期: 2026-12-22
 关联:
   - MySQL-数据库
   - RocketMQ
@@ -464,3 +464,53 @@ mysqlbinlog --base64-output=decode-rows -v mysql-bin.000042 | head -100
 3. 位点丢了，或对应 binlog 已过期删除（`binlog_expire_logs_seconds` 到了就自动 purge），续拉就断档，只能重做快照。所以位点要持久化到外部存储，下游消费必须做幂等，因为位点语义是“至少一次”。
 
 4. 100×5×80≈40,000 B/s，每天 3.2 GB，7 天 22.5 GB，留余约 27 GB；30 天约 96.6 GB，为 7 天的 4.3 倍。
+
+## 深化补充一（2026-12-22）
+
+### 基础知识补充
+
+本节算 binlog 三种格式的体积账。STATEMENT 格式记 SQL 原文，一句批量更新 100 万行只记一句话，几百字节；ROW 格式记每行变更前后镜像，100 万行每行 100 字节就是 100MB。逐步算差距：同一句更新，STATEMENT 约 200 字节，ROW 约 1 亿字节，差约 50 万倍。但配方重放有风险：用了 NOW、RAND 或 LIMIT 无序更新，主从重放结果可能不一致；照片重放无歧义，这就是默认推荐 ROW 的原因，体积换确定性。
+
+```mermaid
+flowchart TD
+    A[一条批量更新] --> B{binlog格式}
+    B -->|STATEMENT| C[记SQL原文 约200字节]
+    B -->|ROW| D[记每行镜像 约100MB]
+    C --> E[重放可能不一致]
+    D --> F[重放确定 主从一致]
+```
+
+### 深化知识
+
+**账一：ROW 格式的磁盘与带宽账。** 每天变更 1 亿行、每行镜像平均 200 字节，binlog 日增约 20GB；保留 7 天就是 140GB。从库拉取 binlog 占带宽 20GB 每天，平均约 1.85Mbps，峰值时段翻几倍。调 binlog_row_image 为 minimal 只记主键与变更列，可把体积砍掉三到五成，是大表场景的常用开关。
+
+**账二：刷盘策略的可靠性账。** sync_binlog 等于 1 时每次事务提交都刷盘，宕机不丢 binlog，但吞吐受磁盘 fsync 限制，机械盘约每秒几百次；等于 0 时靠操作系统刷，吞吐高但宕机可能丢尾部事务，主从数据不一致且无法靠 binlog 恢复。双 1 配置是金融场景标配，代价是写入延迟。
+
+**反例边界：** ROW 格式下大事务的 binlog 在提交时一次性写入，超大事务会造成主从延迟尖峰；拆小事务比调格式更有效。
+
+复算代码（标准库 only）：
+
+```python
+rows = 1000000
+row_bytes = rows * 100
+stmt_bytes = 200
+daily_gb = 100000000 * 200 / 1e9
+print('ROW字节', row_bytes, 'STATEMENT字节', stmt_bytes, '倍数', row_bytes//stmt_bytes)
+print('日增GB', daily_gb, '平均Mbps', round(daily_gb*8*1000/86400, 2))
+```
+
+### 延伸知识
+
+- 与[MySQL-主从复制与读写分离](数据库/MySQL/MySQL-主从复制与读写分离.md)衔接：binlog 是复制的数据源头。
+- 与[MySQL-事务与MVCC](数据库/MySQL/MySQL-事务与MVCC.md)衔接：redo 与 binlog 两阶段提交保证一致。
+
+### 小技巧与冷知识
+
+- binlog_row_image 设 minimal 前确认从库不需要完整前镜像做冲突检测。
+- 闪回恢复靠 ROW 格式的反向解析，STATEMENT 格式做不了精确闪回。
+
+### 面试与自测（新增1问）
+
+1. 为什么默认推荐 ROW 格式 binlog，尽管体积大得多？
+
+参考答案：ROW 记录行级变更镜像，重放结果确定、主从一致；STATEMENT 重放含不确定函数或无序 LIMIT 的语句可能产生不一致。
