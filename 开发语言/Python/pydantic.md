@@ -306,3 +306,31 @@ print('错误数',len(errors),'往返次数 一次收集',1,'逐个抛',len(erro
 1. pydantic 一次报全部错误比逐个抛好在哪？
 
 参考答案：调用方一次修完所有问题，往返从 k 次降为 1 次，且错误格式统一可编程处理。
+
+## 深化补充三（2026-12-22）
+### 基础知识补充
+本节从字段别名与嵌套模型切入。生活类比像快递面单与仓库系统字段名不同：对外叫 userName，对内叫 user_name，靠别名映射对齐。逐步走一笔输入：第一步，接口收到驼峰命名的 JSON 与嵌套的地址对象；第二步，模型按别名认领字段并递归校验嵌套层；第三步，校验通过后内部统一用蛇形命名；第四步，输出时可按别名再转回驼峰。错误定位带路径，如地址层邮编缺失会报到具体嵌套位置。
+```mermaid
+flowchart TD
+    A[对外别名认领] --> B[嵌套递归校验]
+    B[嵌套递归校验] --> C[内部统一命名]
+    C[内部统一命名] --> D[输出按别名转回]
+```
+### 深化知识
+边界：默认只认别名不认字段名，内部构造对象时要开 populate_by_name 才双认；反例是别名与字段名混用一半，报错位置看似随机。易错点：序列化默认用字段名，忘了 by_alias 会把蛇形命名漏给前端。定量账：嵌套层级越深，错误路径越重要，没有路径的报错在 5 层结构里等于没报。模型声明一次，校验、文档、序列化三处共用，是它省代码的根源。
+```python
+raw={'userName':'ao','address':{'city':'Shenzhen','zipCode':'518000'}}
+alias={'userName':'user_name','zipCode':'zip_code'}
+def convert(d):
+    return {alias.get(k,k):(convert(v) if isinstance(v,dict) else v) for k,v in d.items()}
+print(convert(raw))
+```
+复算输出 {'user_name': 'ao', 'address': {'city': 'Shenzhen', 'zip_code': '518000'}}，与手算一致。
+### 延伸知识
+- [FastAPI](开发语言/Python/FastAPI.md)：别名在接口层的实际用法。
+- [dataclass与typing](开发语言/Python/dataclass与typing.md)：只声明不校验的对照组。
+### 小技巧与冷知识
+- 别名生成器可自动把蛇形转驼峰，字段多时省去逐个手写。
+### 面试与自测
+问题：pydantic 别名默认行为的坑是什么？
+**参考答案**：默认只认别名不认字段名，内部用字段名构造会报错；需开启 populate_by_name 才能两者都认。
