@@ -2,7 +2,7 @@
 知识点: MySQL 事务与 MVCC
 层级: 进阶
 适用版本: MySQL 5.7 / 8.x（InnoDB）
-更新日期: 2026-11-16
+更新日期: 2026-12-22
 关联:
   - MySQL-数据库
   - MySQL-索引与执行计划
@@ -457,3 +457,58 @@ FROM information_schema.innodb_trx ORDER BY trx_started;
 - 锁等待与慢查询的交叉排查：[MySQL 数据库](数据库/MySQL/MySQL-数据库.md)
 - 行锁锁的是索引，所以索引设计决定锁粒度：[MySQL 索引与执行计划](数据库/MySQL/MySQL-索引与执行计划.md)
 - binlog 与两阶段提交：[MySQL binlog](数据库/MySQL/MySQL-binlog.md)
+
+## 深化补充一（2026-12-22）
+
+### 基础知识补充
+
+快照读时 InnoDB 给事务拍一张活跃事务名单，每行版本按其事务号对照名单决定可见性。像进图书馆先记下谁没还书。规则：版本号小于名单最小值已提交可见；大于等于下个待分配号是未来版本不可见；落在名单内未提交不可见，沿 undo 链找旧版本。
+
+```mermaid
+flowchart TD
+    A[快照读生成ReadView] --> B[读行版本事务号]
+    B --> C{对照活跃名单}
+    C -->|小于最小活跃号| D[已提交可见]
+    C -->|在活跃名单内| E[未提交不可见]
+    C -->|大于等于下个待分配号| F[未来版本不可见]
+    E --> G[沿undo链找旧版本]
+    F --> G
+    G --> C
+```
+
+### 深化知识
+
+**账一：长事务拖住 undo。** 一个事务开着不提交，它之后产生的所有旧版本都不能清理。每秒更新 1000 行、长事务挂 1 小时，undo 积压约 360 万版本，空间膨胀且沿链查找变慢。
+
+**账二：RC 与 RR 的快照时机。** 读已提交每次语句生成新 ReadView，能看到别人刚提交的更新；可重复读只在首次快照读生成，整个事务看同一版本。同一查询 RC 两次可不同、RR 相同，这是隔离差异的根源。
+
+**反例边界：** 当前读如 select for update 不走快照、读最新版本并加锁；把快照读结论当当前状态做扣减判断，会出现幻读式超卖，扣减要走当前读或原子更新。
+
+复算代码（标准库 only）：
+
+```python
+def visible(trx_id, active, next_id):
+    if trx_id < min(active): return True
+    if trx_id >= next_id: return False
+    return trx_id not in active
+print('已提交版本', visible(90, [100, 105], 110))
+print('活跃版本', visible(100, [100, 105], 110))
+print('未来版本', visible(110, [100, 105], 110))
+print('长事务1小时undo版本', 1000 * 3600)
+```
+
+### 延伸知识
+
+- 与[MySQL-binlog](数据库/MySQL/MySQL-binlog.md)衔接：主从复制靠 binlog，MVCC 快照与复制位点要分开理解。
+- 与[锁等待与死锁分析](数据库/MySQL/锁等待与死锁分析.md)衔接：快照读不加锁，当前读才进锁等待图。
+
+### 小技巧与冷知识
+
+- 事务里先做快照读再更新同一行，更新读的是最新版，可能与刚看到的不一致。
+- 查 information_schema 的 innodb_trx 能定位拖住 undo 的长事务。
+
+### 面试与自测（新增1问）
+
+1. RR 下同一查询两次结果相同，靠什么机制？
+
+参考答案：首次快照读生成 ReadView 并在整个事务复用，版本可见性按同一活跃名单判断，后提交的更新对该事务不可见，沿 undo 链读旧版本。
