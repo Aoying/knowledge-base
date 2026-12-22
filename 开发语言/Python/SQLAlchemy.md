@@ -2,7 +2,7 @@
 知识点: SQLAlchemy
 层级: 进阶
 适用版本: SQLAlchemy 2.x
-更新日期: 2026-11-16
+更新日期: 2026-12-22
 关联:
   - Python
   - pydantic
@@ -362,3 +362,45 @@ with SessionLocal() as session, session.begin():
 ## 10. 一句话总结
 
 SQLAlchemy = 一半 MyBatis 的可控 + 一半 Hibernate 的托管：Core 管得住 SQL，ORM 省得掉样板，Session 是两者共同的事务边界。
+
+## 深化补充一（2026-12-22）
+
+### 基础知识补充
+
+本节算冷门的 N 加 1 查询账：懒加载让一次列表查询变一百零一次。案例像查通讯录先拿名单，再逐个打电话问地址。逐步算：查 100 篇文章再逐篇懒加载作者，共 1 加 100 等于 101 次往返，每次网络往返 1 毫秒就是 101 毫秒纯等待；改 joinedload 或 selectinload 后变 1 到 2 次查询。文章涨到 1000 篇时懒加载要 1001 次往返约 1 秒，接口超时多半栽在这里，日志里 SQL 条数一眼可辨。
+
+```mermaid
+flowchart TD
+    A[查询列表] --> B{关联已预加载吗}
+    B -->|否| C[逐条懒加载 N加1]
+    B -->|是| D[一两次查询取全]
+    C --> E[往返次数随行数线性涨]
+```
+
+### 深化知识
+
+**账一：两种预加载选型。** joinedload 一次 JOIN 取回，适合一对一与多对一；selectinload 第二次用 IN 批量查，适合一对多，避免 JOIN 行数膨胀。100 篇文章各 10 条评论，JOIN 要传 1000 行重复文章数据，selectin 只传 100 加 1000 行各一份。**账二：会话过期再放大**，commit 后对象默认过期，访问属性又触发刷新查询，循环里 commit 等于自造 N 加 1。**反例边界：** 只查不用关联时预加载是浪费，按访问路径选加载策略。
+
+复算代码（标准库 only）：
+
+```python
+print('懒加载往返',1+100)
+print('千篇懒加载毫秒',1+1000)
+print('JOIN传行数',100*10)
+```
+
+### 延伸知识
+
+- 与[MySQL-索引与执行计划](数据库/MySQL/MySQL-索引与执行计划.md)衔接：预加载的 IN 查询也要走索引。
+- 与[Python性能优化](开发语言/Python/Python性能优化.md)衔接：往返次数常是接口慢的头号元凶。
+
+### 小技巧与冷知识
+
+- 开 SQL 日志数条数，N 加 1 无处遁形。
+- 一对多用 selectinload，多对一用 joinedload。
+
+### 面试与自测（新增1问）
+
+1. joinedload 与 selectinload 怎么选？
+
+参考答案：多对一用 joinedload 一次 JOIN；一对多用 selectinload 分两次查，避免行膨胀。
