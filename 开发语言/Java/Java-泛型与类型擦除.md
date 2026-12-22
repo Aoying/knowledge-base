@@ -438,3 +438,49 @@ print('桥接方法额外生成',1)
 1. 为什么不能创建泛型数组？
 
 参考答案：数组运行时检查元素类型，泛型擦除后类型未知，无法保证数组存储安全，故编译禁止。
+
+## 深化补充二（2026-12-22）
+
+### 基础知识补充
+
+本节补类型令牌如何绕过擦除。生活案例像寄存柜的取件牌：柜子本身不记里面是什么，但牌子上写明类型，取件时按牌核对。逐步看：泛型集合擦除后，List of String 与 List of Integer 运行时是同一个 Class，无法靠集合本身区分；但把 Class of T 作为键存进注册表，放入时用令牌的 cast 方法校验，取出时按令牌类型返回，调用方无需强转。错误类型在放入当下就被拦下，而不是像堆污染那样等到取出使用时才在远处爆 ClassCastException。
+
+```mermaid
+flowchart LR
+    A[擦除丢类型] --> B[令牌记类型] --> C[放入即校验] --> D[取出免强转]
+```
+
+### 深化知识
+
+定量账：模拟注册表放入 3 次、其中 1 次类型不符，校验在放入点拦截 1 次，取出 2 次全部安全；若用原始类型绕过，错误要拖到取出并使用时才暴露，定位距离从 0 行变成跨方法。边界条件：Class 令牌表达不了 List of String 这类嵌套泛型，因为拿不到它的 Class 对象，这时要用捕获父类泛型的 TypeReference 技巧。易错点：令牌本身写成原始 Class 就失去校验意义；cast 方法对基本类型令牌要换成包装类。反例：只存令牌不校验、取出时盲目强转，等于把堆污染换个地方埋。
+
+```python
+registry = {}
+def put(token, value):
+    if not isinstance(value, token):
+        raise TypeError("type mismatch")
+    registry[token] = value
+ok = fail = 0
+for token, value in [(str, "a"), (int, 1), (str, 2)]:
+    try:
+        put(token, value); ok += 1
+    except TypeError:
+        fail += 1
+print("ok", ok, "rejected", fail, "registry", registry)
+```
+
+### 延伸知识
+
+- [集合框架总览](开发语言/Java/集合/集合框架总览.md)：泛型集合的选型。
+- [Java-反射与注解](开发语言/Java/Java-反射与注解.md)：Class 对象与反射。
+
+### 小技巧与冷知识
+
+- Spring 的 ResolvableType 与 Jackson 的 TypeReference 都是令牌思想的延伸。
+- 校验越靠近写入点，报错位置离病因越近。
+
+### 面试与自测
+
+问题：类型令牌为什么能弥补擦除？
+
+**参考答案：** 擦除丢掉的是泛型参数信息，但 Class 对象是运行时真实存在的对象，把它作为参数传入并用作键和校验器，就能在运行时恢复类型检查。
